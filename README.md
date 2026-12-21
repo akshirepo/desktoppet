@@ -32,18 +32,20 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
   - under the bottom edge: hangs on with its front paws
   - next to a side edge: clings to the side
 
-  It rides along when you move the window and lets go after a few minutes, or when the window closes.
+  It rides along when you move the window and lets go after 30 to 40 minutes, or when the window closes.
 
   Drop it next to the left or right edge of a display and it slips just past the edge of the screen and peeks back in. Near the floor it pokes its head and a front leg back out; higher up it hangs on to the screen edge with both paws, head peeking in. While it's hidden it stays quiet: no bubbles, hearts or walking around. It comes back out after 30 to 40 minutes; pick it up to end it early. Where two displays meet side by side there's no edge to hide behind, so it doesn't peek there.
 - **Home:** the bottom-right corner of your desktop. It hangs out there reading, listening to music, watching TV and playing with its ball.
 - **Idle:** leave the Mac alone for 90 seconds, or watch something full screen, and it falls asleep.
-- **Needs:** they drop slowly, even while the app is closed. A thought bubble shows what it wants.
+- **Hello:** come back to the Mac and it's pleased to see you: a wag after a short break, a wave and a few words after an hour, "Good morning" on a new day. It lets you settle in for ten minutes before it asks for anything. It also counts the days: a week together, a month, every hundred days and every year. New levels get a little cheer.
+- **Calls:** while an app is using your microphone it stays put, asks for nothing and makes no sound. It only checks whether a microphone is on; it never listens, and macOS doesn't ask for permission.
+- **Needs:** they drop slowly. While it rests (asleep, put away, the screen locked or the app closed) they drop at a quarter of the speed and stop at 40, so it's peckish after a weekend, not miserable.
 - **Little things to say:** speech and thought bubbles in each pet's own voice, like "Snack break?" when hungry or "My wool is fuzzy…" when the sheep wants a bath. It also says hi, thanks you after you help, and sometimes just keeps you company. The lines live in `Assets/Bubbles/messages.json` if you want to change them.
-- **Daily routine:** what it does follows what just happened. Running around makes it thirsty and hungry, so after a chase it sits to catch its breath and then asks for water. While you're paying attention it stays close. Leave it alone for a while and it heads home for TV, a book or its ball, and after about 15 quiet minutes it comes over to ask you to play. It yawns before it sleeps and when it wakes up.
+- **Daily routine:** what it does follows what just happened. Running around makes it thirsty and hungry, so after a chase it sits to catch its breath and then asks for water. While you're playing with it, it's lively and stays close. When you're busy it heads home and settles down with TV, a book or some music for minutes at a time, and after about 15 quiet minutes it comes over to ask you to play. It yawns before it sleeps and when it wakes up.
 - **Eating and drinking:** the food and water bowls go down as it eats and drinks, from full to half to empty.
 - **Smooth moves:** it doesn't jump between poses. It finishes its step before it stops, sits down and stands up, lies down to sleep, gets into the bath, picks up its book, puts on headphones and settles in front of the TV, with an animation for each move.
 - **More than one display:** with external monitors connected it travels between them. It walks across where two displays meet side by side (hopping a step when one floor sits higher), leaps up or hops down between a laptop and a monitor stacked above it, and follows you across in **Chase Me**. It's drawn at the same physical size on every display.
-- **Asking for help:** when a need gets low, now and then it comes over to your cursor and begs, with a bubble showing what it wants (food, a bath, play or a nap). Click it to give it that. Ignore it and it goes back to what it was doing and asks again later. Each need asks at most every 30 minutes, and never while you're away, in full screen, or busy with it. Turn it off with **Ask for Care** in the menu.
+- **Asking for help:** when a need gets low it comes over to your cursor and waits there, with a bubble showing what it wants (food, a bath, play or a nap). Click it to give it that. Ignore it and it goes back to what it was doing and leaves you alone for 20 minutes, then 40, up to 2 hours; pet it or give it something and it starts over. In between, a small bubble now and then shows what it could do with. It never asks while you're away, in a call, in full screen, or busy with it. Turn it off with **Ask for Care** in the menu.
 
 ### Menu
 
@@ -78,8 +80,10 @@ swift build          # build
 swift test           # tests for the core logic (needs Xcode for XCTest on macOS)
 ```
 
-- `Sources/CorgiCore`: all the logic (needs, behavior, movement, window edges) with no UI. It also builds and tests on Linux.
-- `Sources/DesktopPet`: the macOS app (AppKit + SpriteKit).
+- `Sources/CorgiCore`: all the logic (needs, behavior, movement, window edges) with no UI. It also builds and tests on Linux. `PetMind` makes every decision: what to do, when to rest, when to ask, when to say hello.
+- `Sources/DesktopPet`: the macOS app (AppKit + SpriteKit). `PetController` tells `PetMind` what's going on and carries out what it decides.
+
+`WorkdayTests` lives through nine-hour workdays with `PetMind` and prints how they went: how often it came over, how long it stuck with things, how long before it first asked. Run it after changing how often it does anything (`swift test --filter WorkdayTests`).
 
 With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` also runs the app-side tests, which draw the pet off-screen.
 
