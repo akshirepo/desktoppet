@@ -398,8 +398,9 @@ public final class Body {
         case .grounded where world.segment(under: position) != nil: return nil
         case .airborne:
             // Already falling: only bring it back into view. Its drift toward a floor carries on (see `step`), and
-            // nothing new has happened to tell anyone about.
-            if !world.hasFloor(below: position), !rects(world.movementScreens, contain: position) {
+            // nothing new has happened to tell anyone about. On its way up it's jumping to a higher display, past
+            // the wall between them.
+            if velocity.dy <= 0, !world.hasFloor(below: position), !rects(world.movementScreens, contain: position) {
                 position = nearestPoint(to: position, in: world.movementScreens)
                 velocity.dy = 0
             }

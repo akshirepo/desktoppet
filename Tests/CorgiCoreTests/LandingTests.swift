@@ -81,4 +81,31 @@ final class LandingTests: XCTestCase {
             }
         }
     }
+
+    /// On the way up to a higher display it's between floors for a moment. Pulling it back there made it hop in
+    /// place at the wall forever.
+    func testJumpsUpToAHigherDisplayNextDoor() {
+        var tried = 0
+        for step in stride(from: CGFloat(10), through: 400, by: 10) {
+            let screens = [CGRect(x: 0, y: 0, width: 1728, height: 1084), CGRect(x: 1728, y: step, width: 1920, height: 1080)]
+            let w = world(screens, full: screens)
+            let body = Body(position: CGPoint(x: 1500, y: w.segments[0].y))
+            guard let floor = w.segment(under: body.position), w.crossing(from: floor, direction: 1, maxJumpUp: body.config.maxJumpUp) != nil
+            else { continue }
+            tried += 1
+            var jumps = 0, t = 0.0, wasGrounded = true
+            while t < 10, !(body.mode == .grounded && body.position.x > 1760) {
+                body.keepOnScreen(w)
+                if body.mode == .grounded { body.walk(direction: 1, speed: body.config.runSpeed) }
+                body.step(dt: 1.0 / 60, world: w)
+                body.keepOnScreen(w)
+                if wasGrounded, body.mode == .airborne { jumps += 1 }
+                wasGrounded = body.mode == .grounded
+                t += 1.0 / 60
+            }
+            XCTAssertLessThan(t, 10, "never got up a step of \(step)")
+            XCTAssertLessThanOrEqual(jumps, 1, "a step of \(step)")
+        }
+        XCTAssertGreaterThan(tried, 20)
+    }
 }
