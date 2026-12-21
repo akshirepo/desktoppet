@@ -45,7 +45,7 @@ extension PetController {
 
     /// It came over to your cursor to ask for something: once it's there it says what, and keeps saying it.
     func updateVisit(now: CFTimeInterval) {
-        guard brain.current == .askCare, let need = mind.askingFor, !body.isMoving, now - (lastVisitBubble ?? -10) > 3.2 else { return }
+        guard brain.current == .askCare, let need = mind.askingFor, executor.isVisiting, now - (lastVisitBubble ?? -10) > 3.2 else { return }
         if lastVisitBubble == nil {
             sounds.play(petSound)
             visitLine = nextLine(askingFor: need)
@@ -107,6 +107,11 @@ extension PetController {
     private func tagNewestBubble(need: Need?) {
         guard let bubble = backend.node.children.last(where: { $0.name == "bubble" }) else { return }
         bubble.userData = NSMutableDictionary(dictionary: ["need": need?.rawValue ?? ""])
+    }
+
+    /// Takes away what it's saying and anything it was about to say.
+    func hushBubbles() {
+        for bubble in backend.node.children where bubble.name == "bubble" { bubble.removeFromParent() }
     }
 
     /// The bubble showing right now and where it is on screen, with the need it asks about (nil: just chatting).

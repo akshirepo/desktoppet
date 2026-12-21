@@ -21,7 +21,8 @@ public final class BehaviorExecutor {
     public var visitReach: CGFloat = 420
     /// The cursor counts as stopped after this many steps without moving (half a second at 30 fps).
     private static let stoppedSteps = 15
-    private var isVisiting = false
+    /// `askCare` has reached the cursor and waits there.
+    public private(set) var isVisiting = false
     private var stillSteps = 0
     private var lastCursor: CGPoint?
     private enum BallPhase { case chasing, carrying, dropping }

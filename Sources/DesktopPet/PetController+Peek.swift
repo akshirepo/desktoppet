@@ -16,6 +16,7 @@ extension PetController {
 
     func startPeek(_ spot: EdgePeek) {
         mind.putAway()
+        hushBubbles()
         peek = EdgePeekSession(spot: spot, stay: .random(in: EdgePeekSession.stay))
         let scale = targetScale(on: spot.screen)
         executor.peekStandX = spot.standX(bounds: backend.bounds(for: spot.animState), scale: scale)

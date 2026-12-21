@@ -232,6 +232,9 @@ public final class Brain {
         readRolled = false
     }
 
+    /// Gives what it's doing at least this much longer.
+    public func extend(to seconds: TimeInterval) { remaining = max(remaining, seconds) }
+
     public func finishCurrent() {
         remaining = 0
         if current.countsAsSleep { current = .idle }

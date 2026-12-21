@@ -23,6 +23,8 @@ public final class PetMind {
         public var atHome = false
         public var secondsAwayFromHome: TimeInterval = 0
         public var canHop = false
+        /// Coming over to ask, and not at the cursor yet.
+        public var onItsWay = false
         /// You put it down here a little while ago.
         public var stayPut = false
 
@@ -55,24 +57,33 @@ public final class PetMind {
     }
     /// What it came over to ask for, while `brain.current == .askCare`.
     public private(set) var askingFor: Need?
+    /// The screen is locked or asleep and nobody can see it: it rests, and a visit under way is off.
+    public var isPaused = false {
+        didSet {
+            needs.isAway = isPaused
+            if isPaused, askingFor != nil { stopAsking() }
+        }
+    }
 
     /// It asks for nothing this long after you sit back down or it comes out from the screen edge.
     public var settleIn: TimeInterval = 10 * 60
-    /// How long a visit waits for you.
+    /// How long a visit waits for you once it's there, and how long the trip may take.
     public var visitSeconds: TimeInterval = 14
+    public var longestTrip: TimeInterval = 30
     /// Friendly remarks while you work are this far apart.
     public var companyEvery: ClosedRange<TimeInterval> = 20 * 60...40 * 60
 
     private let clock: Clock
     private let calendar: Calendar
     private var askedAt = Date.distantPast
+    private var hasArrived = false
     private var lastHere: Date
     private var lastRan = Date.distantPast
     private var nextCompany: Date
     private var welcome: (moment: Moment, until: Date)?
     private var restElapsed: TimeInterval = 0
     private var askElapsed: TimeInterval = 0
-    private var wasHiding = false
+    private var quietSince: Date?
 
     public init(needs: NeedsEngine, brain: Brain = Brain(), clock: Clock = SystemClock(), calendar: Calendar = .current) {
         self.needs = needs
@@ -128,6 +139,7 @@ public final class PetMind {
     public func visit(for need: Need) -> Event {
         askingFor = need
         askedAt = clock.now
+        hasArrived = false
         brain.interrupt(with: .askCare, duration: visitSeconds)
         return .begin(.askCare)
     }
@@ -157,8 +169,11 @@ public final class PetMind {
         needs.isAway = s.hiding
         needs.tick()
         noticeYou(s, now)
+        updateVisit(s, now)
         var events = updateRest(dt: dt, s)
         if let hello = greeting(s, now) { return events.filter { $0 != .wokeUp } + hello }
+        // It gets up first; what to do next can wait until it has.
+        if events.contains(.wokeUp) { return events }
         if !s.midMove, let next = brain.update(dt: dt, context(s)) { events.append(.begin(next)) }
         events += ask(dt: dt, s, now)
         events += remark(s, now)
@@ -175,14 +190,32 @@ public final class PetMind {
 
     /// Noticing that you were gone needs no lock or sleep notice: it's simply been long since you touched anything.
     private func noticeYou(_ s: Senses, _ now: Date) {
-        if wasHiding && !s.hiding { asking.hold(until: now.addingTimeInterval(settleIn)) }
-        wasHiding = s.hiding
+        // Out from the screen edge, or after a call: it leaves you alone a while longer, up to as long as that took.
+        if s.hiding || s.hush {
+            quietSince = quietSince ?? now
+        } else if let since = quietSince {
+            asking.hold(until: now.addingTimeInterval(min(settleIn, max(0, now.timeIntervalSince(since)))))
+            quietSince = nil
+        }
         // Talking in a call or watching something full screen, you're here without touching anything.
         guard s.idleSeconds < 5 || s.hush else { return }
         if let moment = Moments.comingBack(after: now.timeIntervalSince(lastHere), lastSeen: lastHere, now: now, calendar: calendar) {
             arrive(moment, at: now)
         }
         lastHere = now
+    }
+
+    /// The clock on a visit starts when it gets there. A call or a full screen app starting calls it off, which isn't
+    /// the same as being ignored.
+    private func updateVisit(_ s: Senses, _ now: Date) {
+        guard brain.current == .askCare, askingFor != nil else { return }
+        if s.hush {
+            stopAsking()
+        } else if !s.onItsWay {
+            hasArrived = true
+        } else if !hasArrived, now.timeIntervalSince(askedAt) < longestTrip {
+            brain.extend(to: visitSeconds)
+        }
     }
 
     private func context(_ s: Senses) -> BrainContext {
@@ -254,11 +287,10 @@ public final class PetMind {
         guard asksForCare, welcome == nil,
               let ask = asking.next(needs: needs.state, now: now, secondsSinceInteraction: boredom.secondsSinceInteraction,
                                     blocked: !isFree(s) || s.midMove || s.idleSeconds > 60,
+                                    canVisit: s.mode == .grounded,
                                     afterExercise: now.timeIntervalSince(lastRan) < 120) else { return [] }
         switch ask {
         case .visit(let need):
-            // Holding on to a window it stays there and waits.
-            guard s.mode == .grounded else { return [] }
             asking.asked(ask, at: now)
             return [visit(for: need)]
         case .hint(let need):

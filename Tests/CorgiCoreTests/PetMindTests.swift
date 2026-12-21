@@ -87,6 +87,82 @@ final class PetMindTests: XCTestCase {
         }
     }
 
+    func testACallOrFullScreenCallsOffAVisitWithoutBlame() {
+        for call in [true, false] {
+            let m = mind { $0.hunger = 10 }
+            senses = PetMind.Senses()
+            run(m, 3)
+            XCTAssertEqual(m.brain.current, .askCare)
+            if call { senses.inCall = true } else { senses.fullScreen = true }
+            run(m, 1)
+            XCTAssertNil(m.askingFor)
+            XCTAssertNotEqual(m.brain.current, .askCare)
+            XCTAssertEqual(m.asking.ignoredInARow, 0)
+        }
+    }
+
+    func testAfterACallItWaitsAWhileLongerButNotAfterDictatingASentence() {
+        for (length, quiet) in [(2700.0, 590.0), (8, 0)] {
+            let m = mind { $0.hunger = 10 }
+            senses = PetMind.Senses()
+            senses.inCall = true
+            run(m, length)
+            senses.inCall = false
+            if quiet > 0 { XCTAssertFalse(run(m, quiet).contains(.begin(.askCare))) }
+            // Within minutes, that is: it may be dozing over its book just then.
+            XCTAssertTrue(run(m, 550).contains(.begin(.askCare)))
+        }
+    }
+
+    func testLockingTheScreenCallsOffAVisit() {
+        let m = mind { $0.hunger = 10 }
+        run(m, 3)
+        m.isPaused = true
+        clock.advance(15 * 3600)
+        m.isPaused = false
+        XCTAssertNil(m.askingFor)
+        senses.mode = .grounded
+        XCTAssertEqual(run(m, 300), [.begin(.greet), .moment(.welcome(mood: "welcomeBack"))])
+        XCTAssertEqual(m.asking.ignoredInARow, 0)
+    }
+
+    /// Two wide displays are farther across than fourteen seconds of running.
+    func testTheTripDoesNotCountAsWaiting() {
+        let m = mind { $0.hunger = 10 }
+        senses.onItsWay = true
+        run(m, 25)
+        XCTAssertEqual(m.brain.current, .askCare)
+        senses.onItsWay = false
+        run(m, 12)
+        XCTAssertEqual(m.brain.current, .askCare)
+        senses.onItsWay = true                      // you moved on: it follows, but doesn't start over
+        run(m, 3)
+        XCTAssertNotEqual(m.brain.current, .askCare)
+        XCTAssertEqual(m.asking.ignoredInARow, 1)
+    }
+
+    func testATripThatNeverEndsIsGivenUp() {
+        let m = mind { $0.hunger = 10 }
+        senses.onItsWay = true
+        run(m, 60)
+        XCTAssertNil(m.askingFor)
+    }
+
+    func testOnAWindowEdgeItShowsWhatItCouldDoWith() {
+        let m = mind { $0.hunger = 10 }
+        m.brain.interrupt(with: .cling, duration: 2400)
+        var hints = 0
+        for _ in 0..<(33 * 60) {
+            senses.mode = .clinging
+            clock.advance(1)
+            for e in m.update(dt: 1, senses) {
+                XCTAssertEqual(e, .hint(.hunger))
+                hints += 1
+            }
+        }
+        XCTAssertEqual(hints, 3)
+    }
+
     func testAskForCareOffStopsAVisitAndEverythingAfter() {
         let m = mind { $0.hunger = 10 }
         run(m, 3)
@@ -118,6 +194,17 @@ final class PetMindTests: XCTestCase {
         run(m, 200)
         senses.idleSeconds = 0
         XCTAssertEqual(run(m, 2), [.wokeUp], "a pause to read isn't being away")
+    }
+
+    /// Anything else in the same moment would cut the stretch short.
+    func testWakingUpIsAllItDoesAtOnce() {
+        let m = mind()
+        senses.idleSeconds = 200
+        run(m, 200)
+        XCTAssertEqual(m.brain.current, .idleSleep)
+        senses.idleSeconds = 0
+        clock.advance(0.5)
+        XCTAssertEqual(m.update(dt: 0.5, senses), [.wokeUp])
     }
 
     func testAnHourOnACallIsNotBeingAway() {

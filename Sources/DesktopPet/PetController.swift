@@ -170,7 +170,7 @@ final class PetController {
     func setPaused(_ paused: Bool) {
         guard paused != self.paused else { return }
         self.paused = paused
-        needs.isAway = paused      // it rests while nobody can see it
+        mind.isPaused = paused
         overlays.setPaused(paused)
         if paused {
             timer?.invalidate()
@@ -440,6 +440,7 @@ final class PetController {
         s.secondsAwayFromHome = home.secondsAway
         s.canHop = !world.reachableSegments(from: body.position, maxJumpUp: body.config.maxJumpUp,
                                             maxJumpAcross: body.config.maxJumpAcross).isEmpty
+        s.onItsWay = brain.current == .askCare && !executor.isVisiting
         s.stayPut = now < stayUntil
         return s
     }

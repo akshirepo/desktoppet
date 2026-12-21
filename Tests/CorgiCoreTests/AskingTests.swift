@@ -53,6 +53,15 @@ final class AskingTests: XCTestCase {
         XCTAssertEqual(asking.next(needs: needs(hunger: 10), now: at(20), blocked: false), .visit(.hunger), "a hint doesn't put off the visit")
     }
 
+    func testHoldingOnToAWindowItHintsInsteadOfComingOver() {
+        var asking = Asking()
+        func ask(_ minute: Double) -> Asking.Ask? { asking.next(needs: needs(hunger: 10), now: at(minute), blocked: false, canVisit: false) }
+        XCTAssertEqual(ask(0), .hint(.hunger))
+        asking.asked(.hint(.hunger), at: at(0))
+        XCTAssertNil(ask(14))
+        XCTAssertEqual(ask(15), .hint(.hunger))
+    }
+
     func testComesForAttentionAfterFifteenQuietMinutes() {
         var asking = Asking()
         func ask(_ quiet: Double) -> Asking.Ask? { asking.next(needs: needs(), now: at(quiet), secondsSinceInteraction: quiet * 60, blocked: false) }

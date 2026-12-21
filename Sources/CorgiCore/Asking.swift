@@ -29,15 +29,16 @@ public struct Asking: Equatable {
 
     public init() {}
 
-    /// What to ask for now, or nil. `blocked` covers everything that should keep it from interrupting.
+    /// What to ask for now, or nil. `blocked` covers everything that should keep it from interrupting. Without
+    /// `canVisit` (it's holding on to a window) it only hints.
     public func next(needs: NeedsState, now: Date, secondsSinceInteraction: TimeInterval = 0, blocked: Bool,
-                     afterExercise: Bool = false) -> Ask? {
+                     canVisit: Bool = true, afterExercise: Bool = false) -> Ask? {
         guard !blocked else { return nil }
         let low = Need.allCases.filter { need in
             let worked = afterExercise && (need == .thirst || need == .hunger)
             return needs[need] < (worked ? afterExerciseThreshold : lowThreshold)
         }.min { needs[$0] < needs[$1] }
-        if isDue(nextVisit, now) {
+        if canVisit, isDue(nextVisit, now) {
             if let low { return .visit(low) }
             // Nobody has played with it in a while: come over and ask for a game.
             if secondsSinceInteraction >= lonelyAfter { return .visit(.happiness) }
