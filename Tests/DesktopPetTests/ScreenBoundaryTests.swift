@@ -19,15 +19,12 @@ final class ScreenBoundaryTests: XCTestCase {
         func visibleWindows() -> [WindowInfo] { [] }
     }
 
-    // This setup follows the controller's production geometry contract.
     private func world(_ backend: FrameSequenceBackend, screens: [CGRect]) -> World {
         World(provider: NoWindows(), screens: screens, bodyBounds: backend.movementBounds)
     }
 
     private func clamp(_ body: Body, world: World, backend: FrameSequenceBackend) {
-        let areas = body.cling.map { placementRects(world.screens, bounds: backend.bounds(for: $0.animState)) }
-            ?? world.movementScreens
-        if body.clamp(to: areas) == .startedFalling { body.clamp(to: world.movementScreens) }
+        body.keepOnScreen(world, gripBounds: body.cling.map { backend.bounds(for: $0.animState) })
     }
 
     private func hitBounds(_ backend: FrameSequenceBackend) -> CGRect {

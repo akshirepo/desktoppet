@@ -11,6 +11,8 @@ public struct BodyConfig {
     public var maxJumpAcross: CGFloat = 520
     public var jumpClearance: CGFloat = 50
     public var maxFallSpeed: CGFloat = 1800
+    /// A pet falling with no floor below is put on the closest one after this many seconds.
+    public var maxAdrift: CGFloat = 3
     /// Top speed when floating down gently after roaming.
     public var floatDownSpeed: CGFloat = 420
     /// Room kept free above a roaming corgi's feet so it never slides under the menu bar.
@@ -150,6 +152,8 @@ public final class Body {
     /// Coming down softly after floating (see `stopRoaming(gently:)`), until it lands or something else happens.
     public var isFloatingDown: Bool { gentle && mode == .airborne }
     private var gentle = false
+    /// Seconds spent falling with no floor below.
+    private var adrift: CGFloat = 0
 
     /// Hold on to a window edge at `contact`. No gravity until `letGo()` or the window goes away.
     public func startClinging(_ spot: ClingSpot, at contact: CGPoint) {
@@ -268,7 +272,10 @@ public final class Body {
     public func step(dt: TimeInterval, world: World) -> BodyEvent? {
         let dt = CGFloat(dt)
         if mode != .grounded { groundSpeed = 0 }
-        if mode != .airborne { gentle = false }
+        if mode != .airborne {
+            gentle = false
+            adrift = 0
+        }
         switch mode {
         case .clinging:
             return nil
@@ -333,21 +340,21 @@ public final class Body {
         case .airborne:
             velocity.dy = gentle ? max(velocity.dy - config.gravity * 0.3 * dt, -config.floatDownSpeed)
                 : max(velocity.dy - config.gravity * dt, -config.maxFallSpeed)
-            // Falling with nothing below (off a display with no display under it): drift toward the nearest
-            // floor, and if it has already dropped past every floor, put it on the closest one.
+            // Falling with nothing below (off a display with no display under it): drift toward the nearest floor, and
+            // if it has already dropped past every floor, or the drift isn't getting there, put it on the closest one.
             if velocity.dy < 0, !world.hasFloor(below: position) {
-                if let floor = world.segments.filter({ $0.y <= position.y }).min(by: {
-                    abs($0.clampX(position.x) - position.x) < abs($1.clampX(position.x) - position.x) }) {
+                adrift += dt
+                let below = world.segments.filter { $0.y <= position.y }
+                    .min { abs($0.clampX(position.x) - position.x) < abs($1.clampX(position.x) - position.x) }
+                if let floor = below, adrift < config.maxAdrift {
+                    // Never slower than a brisk walk, or it would close in on the floor's end without reaching it.
                     let dx = floor.clampX(position.x) - position.x
-                    velocity.dx = max(-900, min(900, dx * 4))
+                    velocity.dx = (dx < 0 ? -1 : 1) * min(900, max(160, abs(dx) * 4))
                 } else if let floor = world.segments.min(by: {
                     hypot($0.clampX(position.x) - position.x, $0.y - position.y)
                         < hypot($1.clampX(position.x) - position.x, $1.y - position.y) }) {
                     position = CGPoint(x: floor.clampX(position.x), y: floor.y)
-                    velocity = .zero
-                    standingOn = floor
-                    mode = .grounded
-                    return .landed
+                    return land(on: floor)
                 }
             }
             let next = CGPoint(x: position.x + velocity.dx * dt, y: position.y + velocity.dy * dt)
@@ -357,11 +364,7 @@ public final class Body {
                 .filter({ $0 != passingThrough && $0.contains(x: next.x) && position.y >= $0.y && next.y <= $0.y })
                 .max(by: { $0.y < $1.y }) {
                 position = CGPoint(x: next.x, y: landing.y)
-                velocity = .zero
-                standingOn = landing
-                mode = .grounded
-                gentle = false
-                return .landed
+                return land(on: landing)
             }
             position = next
             return nil
@@ -382,6 +385,40 @@ public final class Body {
             velocity = .zero
             return nil
         }
+    }
+
+    /// Pulls a pet that has ended up somewhere it can't be back into view. `gripBounds` is the pose's canvas while it
+    /// holds on to a window. Returns `.startedFalling` when that took the floor or its grip away.
+    @discardableResult
+    public func keepOnScreen(_ world: World, gripBounds: CGRect? = nil) -> BodyEvent? {
+        switch mode {
+        // Hiding past a screen edge and running in from one are meant to be outside the normal area.
+        case .peeking, .entering: return nil
+        // Standing on a floor, or falling onto one, is where it should be.
+        case .grounded where world.segment(under: position) != nil: return nil
+        case .airborne:
+            // Already falling: only bring it back into view. Its drift toward a floor carries on (see `step`), and
+            // nothing new has happened to tell anyone about.
+            if !world.hasFloor(below: position), !rects(world.movementScreens, contain: position) {
+                position = nearestPoint(to: position, in: world.movementScreens)
+                velocity.dy = 0
+            }
+            return nil
+        default: break
+        }
+        let areas = gripBounds.map { placementRects(world.screens, bounds: $0) } ?? world.movementScreens
+        guard clamp(to: areas) == .startedFalling else { return nil }
+        clamp(to: world.movementScreens)
+        return .startedFalling
+    }
+
+    private func land(on floor: FloorSegment) -> BodyEvent {
+        velocity = .zero
+        standingOn = floor
+        mode = .grounded
+        gentle = false
+        adrift = 0
+        return .landed
     }
 
     @discardableResult

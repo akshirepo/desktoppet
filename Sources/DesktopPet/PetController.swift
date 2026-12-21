@@ -262,17 +262,8 @@ final class PetController {
     }
 
     private func clampBody() {
-        // A pet on a floor, or falling onto one, is where it should be; only rescue it when it's truly lost.
-        if body.mode == .grounded, world.segment(under: body.position) != nil { return }
-        // Hiding behind a screen edge is meant to be past the normal area; `updatePeek` checks the spot.
-        if body.mode == .peeking || body.mode == .entering { return }
-        if body.mode == .airborne, world.hasFloor(below: body.position) { return }
-        let areas = body.cling.map { placementRects(world.screens, bounds: backend.bounds(for: $0.animState)) }
-            ?? world.movementScreens
-        if body.clamp(to: areas) == .startedFalling {
-            body.clamp(to: world.movementScreens)
-            fell()
-        }
+        let grip = body.cling.map { backend.bounds(for: $0.animState) }
+        if body.keepOnScreen(world, gripBounds: grip) == .startedFalling { fell() }
     }
 
     func refreshWorld() {
