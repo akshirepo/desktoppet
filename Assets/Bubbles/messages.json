@@ -99,6 +99,90 @@
       ]
     },
     {
+      "id": "hello",
+      "label": "Saying hello",
+      "icon": "hearts",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Hi! It's me!",
+        "Hello, you!",
+        "Woof! I'm here!",
+        "Ready when you are!"
+      ],
+      "sheep": [
+        "Hello, you.",
+        "Oh, hi there!",
+        "Baa! It's me.",
+        "Here I am ♡"
+      ]
+    },
+    {
+      "id": "morning",
+      "label": "Good morning",
+      "icon": "sparkles",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Good morning!",
+        "Morning! Big stretch.",
+        "A brand new day!",
+        "Morning, best human!"
+      ],
+      "sheep": [
+        "Good morning ♡",
+        "Morning, sleepyhead.",
+        "A soft new day.",
+        "Good morning, you."
+      ]
+    },
+    {
+      "id": "welcomeBack",
+      "label": "Welcome back",
+      "icon": "hearts",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "You're back!",
+        "I missed you!",
+        "There you are!",
+        "Welcome back ♡"
+      ],
+      "sheep": [
+        "Oh, you're back ♡",
+        "I missed you.",
+        "There you are.",
+        "Welcome back!"
+      ]
+    },
+    {
+      "id": "late",
+      "label": "It's getting late",
+      "icon": "moon-small",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "It's getting late…",
+        "Bedtime soon?",
+        "My eyes are heavy.",
+        "Don't stay up too late ♡"
+      ],
+      "sheep": [
+        "It's late, you know.",
+        "Time to rest soon?",
+        "Even sheep need sleep.",
+        "Don't stay up too late ♡"
+      ]
+    },
+    {
       "id": "company",
       "label": "Keeping you company",
       "icon": "paw-prints",

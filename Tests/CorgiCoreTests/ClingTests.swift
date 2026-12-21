@@ -94,8 +94,9 @@ final class ClingTests: XCTestCase {
         XCTAssertNil(body.cling)
     }
 
-    func testClingBehaviorLastsAFewMinutes() {
-        XCTAssertEqual(BrainConfig().durations[.cling], 180...360)
+    /// Put on a window edge, it's meant to stay there. Letting go after five minutes only got it put back.
+    func testHoldsOnForHalfAnHour() {
+        XCTAssertEqual(BrainConfig().durations[.cling], 1800...2400)
         XCTAssertFalse(Behavior.autonomous.contains(.cling))
     }
 }

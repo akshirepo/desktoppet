@@ -4,8 +4,10 @@ import CorgiCore
 import SpriteKit
 
 final class PetController {
-    let needs: NeedsEngine
-    let brain = Brain()
+    /// What it feels, wants and decides. Everything here only senses for it and acts on what it says.
+    let mind: PetMind
+    var needs: NeedsEngine { mind.needs }
+    var brain: Brain { mind.brain }
     let executor = BehaviorExecutor()
     let world: World
     let body: Body
@@ -50,7 +52,6 @@ final class PetController {
     private var pressPoint: CGPoint?
     private var dragging = false
     private(set) var chaseMe = false
-    let boredom = BoredomTimer(clock: SystemClock())
     private var ball: Ball?
     private var ballNode: SKShapeNode?
     let debug = DebugOverlay()
@@ -58,38 +59,31 @@ final class PetController {
     private var screenLocked = false
     private var screensAsleep = false
     private var lastZzz: CFTimeInterval = 0
-    /// When it last ran hard, so it asks for water or food sooner right after.
-    private var lastHardExercise: CFTimeInterval = -.infinity
     private var lastSweat: CFTimeInterval = 0
     let home = HomeTracker(clock: SystemClock())
-    let rest = RestMonitor()
     let hover = HoverPet()
-    private var restPollElapsed: TimeInterval = 0
+    private let calls = CallDetector()
+    /// Looked up twice a second, with the windows.
+    private var idleSeconds: TimeInterval = 0
+    private var fullScreen = false
     private var lastClickPet: CFTimeInterval = 0
     let sounds = SoundPlayer()
     private var petSound: SoundPlayer.Effect = .petCorgi
     private var snoreTick = false
     private var stepElapsed: TimeInterval = 0
     private var wasGrounded = true
-    private var moodBubbles = MoodBubbles()
-    private var careAsker = CareAsker()
     private var speech: SpeechLibrary? = Bundle.main.resourceURL
         .flatMap { try? Data(contentsOf: $0.appendingPathComponent("Bubbles/messages.json")) }
         .flatMap { try? SpeechLibrary(data: $0) }
     private var character: Character = .corgi
-    private var careLine: SpeechLibrary.Line?
     private var sadVariant = 0
-    /// Spontaneous lines (mood, company, happy) stay at least a minute apart.
-    private var lastAutoLine: CFTimeInterval = -100
-    private var nextCompany = CACurrentMediaTime() + Double.random(in: 20 * 60...40 * 60)
-    /// What it came over to ask for, while `brain.current == .askCare`.
-    private(set) var askingFor: Need?
-    var askForCare = true
-    private var careCheckElapsed: TimeInterval = 0
-    private var lastCareBubble: CFTimeInterval = 0
+    private var lastLine: CFTimeInterval = -100
+    /// What it says on this visit, and when it last said it.
+    private var visitLine: SpeechLibrary.Line?
+    private var lastVisitBubble: CFTimeInterval?
 
     init(needs: NeedsEngine, backend: AnimationBackend) {
-        self.needs = needs
+        mind = PetMind(needs: needs)
         self.backend = backend
         playback = AnimationPlayback(backend: backend, graph: TransitionGraph(postures: backend.postures, bridges: backend.bridgeNames,
                                                                               direct: backend.directPairs))
@@ -187,6 +181,7 @@ final class PetController {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.spaceChanged() }
+        calls.start()
         setRate(30)
         let distributed = DistributedNotificationCenter.default()
         distributed.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
@@ -208,18 +203,6 @@ final class PetController {
         }
     }
 
-    /// Wave and say hi on every launch; a second bubble if away more than an hour.
-    func greet(awaySeconds: TimeInterval) {
-        wake()
-        sounds.play(.happy)
-        let lines = Greeting.lines(awaySeconds: awaySeconds)
-        brain.interrupt(with: .greet, duration: lines.count > 1 ? 9 : 4.5)
-        beginBehavior(.greet)
-        for (i, line) in lines.enumerated() {
-            _ = say(SpeechLibrary.Line(text: line, bubble: .speech, icon: i == 0 ? "hearts" : "heart"), delay: Double(i) * 4.6)
-        }
-    }
-
     /// Stays paused until the screen is both unlocked and awake.
     private func updatePaused() {
         setPaused(screenLocked || screensAsleep)
@@ -228,6 +211,7 @@ final class PetController {
     func setPaused(_ paused: Bool) {
         guard paused != self.paused else { return }
         self.paused = paused
+        needs.isAway = paused      // it rests while nobody can see it
         overlays.setPaused(paused)
         if paused {
             timer?.invalidate()
@@ -275,6 +259,9 @@ final class PetController {
             fell()
         }
         clampBody()
+        sounds.muted = calls.inCall
+        idleSeconds = userIdleSeconds
+        fullScreen = isFullScreen(frontWindow: world.windows.first?.frame, screenFrames: NSScreen.screens.map(\.frame))
     }
 
     func screensChanged() {
@@ -336,7 +323,7 @@ final class PetController {
     private func replayPeek() {
         guard body.mode != .held, let i = world.display(at: body.position), let floor = world.ground(of: i) else { return }
         if peek != nil { endPeek(reason: "replay") }
-        wake()
+        mind.wake()
         let screen = world.screens[i]
         body.pickUp()
         var spot = CGPoint(x: screen.minX + 30, y: floor.y + 4)
@@ -356,7 +343,7 @@ final class PetController {
               let floor = world.screens.indices.filter({ $0 != here }).compactMap({ world.ground(of: $0) })
                 .min(by: { abs($0.clampX(body.position.x) - body.position.x) < abs($1.clampX(body.position.x) - body.position.x) })
         else { return }
-        wake()
+        mind.wake()
         stayUntil = 0
         brain.interrupt(with: .walk, duration: 30)
         beginBehavior(.walk)
@@ -366,10 +353,8 @@ final class PetController {
     /// Comes over to the cursor asking for food and, a moment later, gets it, as if clicked.
     private func replayCareVisit() {
         guard peek == nil, body.mode != .held else { return }
-        wake()
-        askingFor = .hunger
-        brain.interrupt(with: .askCare, duration: 30)
-        beginBehavior(.askCare)
+        mind.wake()
+        perform(mind.visit(for: .hunger))
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.pet() }
     }
 
@@ -397,15 +382,13 @@ final class PetController {
 
     func beginBehavior(_ b: Behavior) {
         playback.cancelReaction()
-        ignoredFloat = false
-        if b != .askCare, askingFor != nil {
-            askingFor = nil
-            // Ignored: a little tear, then back to what it was doing. It asks again later. Being picked up isn't
-            // being ignored.
-            if b != .dangle {
-                ignoredFloat = true
-                Effects.floatDoodle("teardrop", fallback: "💧", on: backend.node, height: backend.size.height)
-            }
+        if b.countsAsSleep && !needs.state.isAsleep { sounds.play(.snore) }
+        // Ignored: a little tear, then back to what it was doing. It leaves you alone for longer after each time.
+        ignoredFloat = mind.began(b)
+        if ignoredFloat { Effects.floatDoodle("teardrop", fallback: "💧", on: backend.node, height: backend.size.height) }
+        if b == .askCare {
+            visitLine = nil
+            lastVisitBubble = nil
         }
         if b != .peek && peek != nil { endPeek(reason: "now \(b.rawValue)") }
         if body.mode == .clinging && b != .cling && b != .dangle {
@@ -415,9 +398,7 @@ final class PetController {
         }
         if b != .ballChase { endBall() }
         if chaseMe && b != .chaseMe && b != .dangle { chaseMe = false }
-        if b.countsAsSleep && !needs.state.isAsleep { sounds.play(.snore) }
         if b == .yawn { sounds.play(.yawn) }
-        if needs.state.isAsleep != b.countsAsSleep { needs.setAsleep(b.countsAsSleep) }
         if b == .eat { sounds.play(.eat) }
         if b == .drink {
             sounds.play(.drink)
@@ -448,8 +429,8 @@ final class PetController {
     }
 
     func feed() {
-        wake()
-        boredom.noteInteraction()
+        mind.wake()
+        mind.gotAttention()
         brain.interrupt(with: .eat, duration: Self.eatSeconds)
         beginBehavior(.eat)
         needs.feed()
@@ -482,8 +463,8 @@ final class PetController {
 
     /// A few laps from the water bowl, then a happy "ahh".
     func drink() {
-        wake()
-        boredom.noteInteraction()
+        mind.wake()
+        mind.gotAttention()
         brain.interrupt(with: .drink, duration: Self.drinkSeconds + Self.refreshedSeconds)
         beginBehavior(.drink)
         needs.drink()
@@ -498,8 +479,8 @@ final class PetController {
     }
 
     func bath() {
-        wake()
-        boredom.noteInteraction()
+        mind.wake()
+        mind.gotAttention()
         brain.interrupt(with: .bath, duration: 4)
         beginBehavior(.bath)
         needs.bath()
@@ -507,15 +488,15 @@ final class PetController {
     }
 
     func nap() {
-        boredom.noteInteraction()
+        mind.gotAttention()
         brain.interrupt(with: .sleep, duration: 120)
         beginBehavior(.sleep)
     }
 
     /// Throws a ball that flies around the screen. The corgi chases it, carries it home, and plays.
     func playBall() {
-        wake()
-        boredom.noteInteraction()
+        mind.wake()
+        mind.gotAttention()
         brain.interrupt(with: .ballChase, duration: 30)
         beginBehavior(.ballChase)
     }
@@ -523,9 +504,9 @@ final class PetController {
     /// Menu toggle. On: fly after the cursor and wait beside it. Off: fall to the floor and go home.
     func setChaseMe(_ on: Bool) {
         guard on != chaseMe else { return }
-        boredom.noteInteraction()
+        mind.gotAttention()
         if on {
-            wake()
+            mind.wake()
             brain.interrupt(with: .chaseMe, duration: .infinity)
             beginBehavior(.chaseMe)
             chaseMe = true
@@ -534,11 +515,6 @@ final class PetController {
             brain.interrupt(with: .goHome, duration: 30)
             beginBehavior(.goHome)
         }
-    }
-
-    private func wake() {
-        if brain.current.countsAsSleep { brain.finishCurrent() }
-        if needs.state.isAsleep { needs.setAsleep(false) }
     }
 
     private var ballArea: [CGRect] {
@@ -555,13 +531,12 @@ final class PetController {
         ballNode = node
         overlays.place(node, global: b.position)
         executor.ballPosition = b.position
-        boredom.noteInteraction()
+        mind.boredom.playedAlone()
     }
 
     /// The executor reached the ball: +25 happiness and the ball moves to the corgi's mouth.
     private func ballCaught() {
         needs.play()
-        boredom.noteInteraction()
         sounds.play(.ballCatch)
         Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 3)
         ball = nil
@@ -610,44 +585,6 @@ final class PetController {
         CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
     }
 
-    /// A nap or a doze over the book is already rest; idle sleep must not yawn over it.
-    private var restBusy: Bool {
-        dragging || chaseMe || body.mode == .held || body.mode == .roaming || body.mode == .clinging || peek != nil
-            || brain.current == .ballChase
-            || brain.current == .sleep || brain.current == .readSleep
-    }
-
-    /// Polls idle time and full screen twice a second, not every frame.
-    private func updateRest(dt: TimeInterval, now: CFTimeInterval) {
-        restPollElapsed += dt
-        guard restPollElapsed >= 0.5 else { return }
-        let dt = restPollElapsed
-        restPollElapsed = 0
-        let fullScreen = isFullScreen(frontWindow: world.windows.first?.frame,
-                                      screenFrames: NSScreen.screens.map(\.frame))
-        switch rest.update(dt: dt, idleSeconds: userIdleSeconds, fullScreen: fullScreen, busy: restBusy) {
-        case .startYawn?:
-            brain.interrupt(with: .yawn, duration: .infinity)
-            beginBehavior(.yawn)
-        case .fallAsleep?:
-            brain.interrupt(with: .idleSleep, duration: .infinity)
-            beginBehavior(.idleSleep)
-        case .wake?:
-            if brain.current == .yawn || brain.current == .idleSleep {
-                brain.finishCurrent()
-                needs.setAsleep(false)
-                playback.requestReaction(.wiggle, mode: body.mode)
-            }
-        case nil:
-            // Still resting but something (a fall) took it out of idle sleep: settle back down.
-            if rest.phase == .asleep && brain.current != .idleSleep && brain.current != .fall
-                && body.mode == .grounded && !restBusy {
-                brain.interrupt(with: .idleSleep, duration: .infinity)
-                beginBehavior(.idleSleep)
-            }
-        }
-    }
-
     private func updateHover(dt: TimeInterval, cursor: CGPoint) {
         let blocked = dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging && body.mode != .peeking)
             || brain.current.countsAsSleep || brain.current == .yawn
@@ -658,7 +595,7 @@ final class PetController {
     private func hoverPet() {
         // Hiding behind a screen edge: no hearts, wiggles or sounds.
         if peek != nil { return }
-        boredom.noteInteraction()
+        mind.gotAttention()
         if needs.pet() {
             sounds.play(petSound)
             Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 2)
@@ -679,28 +616,13 @@ final class PetController {
         refreshScreenBounds()
         clampBody()
         playback.advance(dt: dt, mode: body.mode)
-        needs.tick()
-        updateRest(dt: dt, now: now)
-
-        home.observe(body.position)
-        let canHop = !world.reachableSegments(from: body.position, maxJumpUp: body.config.maxJumpUp,
-                                              maxJumpAcross: body.config.maxJumpAcross).isEmpty
-        let ctx = BrainContext(needs: needs.state, lowThreshold: needs.config.lowThreshold, canHop: canHop,
-                               atHome: home.isHome(body.position), secondsAwayFromHome: home.secondsAway,
-                               bored: boredom.isBored(needs.state),
-                               secondsSinceInteraction: boredom.secondsSinceInteraction,
-                               stayPut: now < stayUntil, asksForCare: askForCare)
-        // Do not call update with dt=0: the brain can still change behaviors at zero elapsed time.
-        executor.leash = now < stayUntil ? (center: stayX, radius: 300) : nil
-        if !playback.holdsGroundedMotion(in: body.mode), let next = brain.update(dt: dt, ctx) {
-            beginBehavior(next)
-        }
 
         let cursor = NSEvent.mouseLocation
+        home.observe(body.position)
+        executor.leash = now < stayUntil ? (center: stayX, radius: 300) : nil
+        for event in mind.update(dt: dt, senses(at: now)) { perform(event) }
         updateHover(dt: dt, cursor: cursor)
-        updateMoodBubble(dt: dt)
-        updateCareRequest(dt: dt, now: now)
-        updateCompany(now: now)
+        updateVisit(now: now)
         stepBall(dt: dt)
         if playback.holdsGroundedMotion(in: body.mode) {
             body.stop()
@@ -737,7 +659,7 @@ final class PetController {
         let effort: Exertion = body.isRunning || (body.isMoving && brain.current.exertion == .hard) ? .hard
             : body.isMoving ? .light : .rest
         needs.exert(effort, seconds: dt)
-        if effort == .hard { lastHardExercise = now }
+        if effort == .hard { mind.ran() }
 
         // The pose first, then where it's drawn: the copy on a neighbouring display is made from the sprite as it
         // is now, so a change of animation shows on both displays in the same frame.
@@ -781,20 +703,72 @@ final class PetController {
         setRate(body.isMoving || body.mode == .held || ball != nil ? 60 : 30)
     }
 
-    /// A thought bubble for the lowest low need, about once a minute.
-    private func updateMoodBubble(dt: TimeInterval) {
-        // "I want something" bubbles and lines are asking for care too.
-        let blocked = !askForCare || peek != nil || needs.state.isAsleep || brain.current.countsAsSleep
-            || body.mode == .held || body.mode == .roaming
-        guard let need = moodBubbles.update(dt: dt, needs: needs.state, blocked: blocked) else { return }
-        sadVariant += 1
-        if say(mood: SpeechLibrary.category(for: need, variant: sadVariant)) {
-            lastAutoLine = CACurrentMediaTime()
-            return
+    private func senses(at now: CFTimeInterval) -> PetMind.Senses {
+        var s = PetMind.Senses()
+        s.idleSeconds = idleSeconds
+        s.fullScreen = fullScreen
+        s.inCall = calls.inCall
+        s.mode = body.mode
+        s.hiding = peek != nil
+        s.inHand = dragging || pressPoint != nil
+        s.chasingYou = chaseMe
+        s.ballInPlay = ball != nil
+        s.midMove = playback.holdsGroundedMotion(in: body.mode)
+        s.atHome = home.isHome(body.position)
+        s.secondsAwayFromHome = home.secondsAway
+        s.canHop = !world.reachableSegments(from: body.position, maxJumpUp: body.config.maxJumpUp,
+                                            maxJumpAcross: body.config.maxJumpAcross).isEmpty
+        s.stayPut = now < stayUntil
+        return s
+    }
+
+    private func perform(_ event: PetMind.Event) {
+        switch event {
+        case .begin(let b): beginBehavior(b)
+        case .wokeUp: playback.requestReaction(.wiggle, mode: body.mode)
+        case .hint(let need): ask(for: need, nextLine(askingFor: need))
+        case .say(let mood): say(mood: mood)
+        case .moment(let moment): celebrate(moment)
         }
-        Effects.thought(icon: Self.icon(for: need), fallback: MoodBubbles.bubbleText(for: need), on: backend.node,
-                        height: backend.bubbleHeight)
-        tagNewestBubble(need: need)
+    }
+
+    private func celebrate(_ moment: Moment) {
+        let hearts = { [backend] (count: Int) in
+            Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: count)
+        }
+        switch moment {
+        case .welcome(let mood):
+            sounds.play(.happy)
+            say(mood: mood)
+        case .glance:
+            playback.requestReaction(.wiggle, mode: body.mode)
+            hearts(1)
+        case .daysTogether(let days):
+            // It has just said hello, so this comes after.
+            say(SpeechLibrary.Line(text: Moments.text(days: days), bubble: .speech, icon: "hearts"), delay: 4.6)
+            hearts(3)
+        case .level(let level):
+            sounds.play(.happy)
+            playback.requestReaction(.happy, mode: body.mode)
+            say(SpeechLibrary.Line(text: Moments.text(level: level), bubble: .speech, icon: "sparkles"))
+            hearts(3)
+        }
+    }
+
+    private func nextLine(askingFor need: Need) -> SpeechLibrary.Line? {
+        sadVariant += 1
+        return speech?.line(for: SpeechLibrary.category(for: need, variant: sadVariant), pet: character)
+    }
+
+    /// A bubble asking for `need`: in words, or just a picture of it when there are none.
+    private func ask(for need: Need, _ line: SpeechLibrary.Line?) {
+        guard peek == nil else { return }
+        if let line {
+            say(line, need: need)
+        } else {
+            Effects.thought(icon: Self.icon(for: need), fallback: need.emoji, on: backend.node, height: backend.bubbleHeight)
+            tagNewestBubble(need: need)
+        }
     }
 
     private static func icon(for need: Need) -> String {
@@ -807,50 +781,21 @@ final class PetController {
         }
     }
 
-    /// Now and then a low need sends it to your cursor to ask for help; click it to give it what it wants.
-    private func updateCareRequest(dt: TimeInterval, now: CFTimeInterval) {
-        if brain.current == .askCare, let need = askingFor {
-            if !body.isMoving && now - lastCareBubble > 3.2 {
-                if lastCareBubble == 0 {
-                    sounds.play(petSound)
-                    sadVariant += 1
-                    careLine = speech?.line(for: SpeechLibrary.category(for: need, variant: sadVariant), pet: character)
-                }
-                lastCareBubble = now
-                if !(careLine.map { say($0, need: need) } ?? false) {
-                    Effects.thought(icon: Self.icon(for: need), fallback: MoodBubbles.bubbleText(for: need),
-                                    on: backend.node, height: backend.bubbleHeight)
-                    tagNewestBubble(need: need)
-                }
-            }
-            return
+    /// It came over to your cursor to ask for something: once it's there it says what, and keeps saying it.
+    private func updateVisit(now: CFTimeInterval) {
+        guard brain.current == .askCare, let need = mind.askingFor, !body.isMoving, now - (lastVisitBubble ?? -10) > 3.2 else { return }
+        if lastVisitBubble == nil {
+            sounds.play(petSound)
+            visitLine = nextLine(askingFor: need)
         }
-        careCheckElapsed += dt
-        guard careCheckElapsed >= 2 else { return }
-        careCheckElapsed = 0
-        let busy: Set<Behavior> = [.eat, .drink, .bath, .fetch, .ballChase, .greet, .yawn, .dangle, .fall, .cling, .chaseMe, .askCare,
-                                   .peek]
-        let fullScreen = isFullScreen(frontWindow: world.windows.first?.frame,
-                                      screenFrames: NSScreen.screens.map(\.frame))
-        let blocked = !askForCare || chaseMe || dragging || body.mode != .grounded || brain.current.countsAsSleep
-            || busy.contains(brain.current) || ball != nil || fullScreen || userIdleSeconds > 60
-        let need: Need
-        if let n = careAsker.next(needs: needs.state, now: Date(), blocked: blocked,
-                                  afterExercise: now - lastHardExercise < 120) {
-            need = n
-            careAsker.markAsked(n, at: Date())
-        } else if careAsker.wantsAttention(secondsSinceInteraction: boredom.secondsSinceInteraction, now: Date(),
-                                           blocked: blocked) {
-            // Nobody's played with it in a while: come over and ask for a game.
-            need = .happiness
-            careAsker.markSoughtAttention(at: Date())
-        } else {
-            return
-        }
-        askingFor = need
-        lastCareBubble = 0
-        brain.interrupt(with: .askCare, duration: 14)
-        beginBehavior(.askCare)
+        lastVisitBubble = now
+        ask(for: need, visitLine)
+    }
+
+    /// You answered: it gets what it asked for and says thanks.
+    private func give(_ need: Need) {
+        fulfill(need)
+        say(mood: SpeechLibrary.thanks(for: need), delay: 1.2)
     }
 
     private func fulfill(_ need: Need) {
@@ -886,6 +831,7 @@ final class PetController {
     @discardableResult
     private func say(_ line: SpeechLibrary.Line, delay: TimeInterval = 0, need: Need? = nil) -> Bool {
         if peek != nil { return false }                // quiet while hiding behind a screen edge
+        lastLine = CACurrentMediaTime()
         Effects.say(line.text, icon: line.icon, tailRight: tailRight, on: backend.node, height: backend.bubbleHeight, delay: delay)
         tagNewestBubble(need: need)
         return true
@@ -922,36 +868,14 @@ final class PetController {
             pet()
             return
         }
-        boredom.noteInteraction()
-        if askingFor == need { askingFor = nil }
-        fulfill(need)
-        say(mood: SpeechLibrary.thanks(for: need), delay: 1.2)
-        lastAutoLine = CACurrentMediaTime()
-    }
-
-    private func sayNow(mood: String, now: CFTimeInterval) {
-        guard now - lastAutoLine >= 60 else { return }
-        if say(mood: mood) { lastAutoLine = now }
-    }
-
-    /// Every 20 to 40 minutes, while you're working and it's content, it says something friendly.
-    private func updateCompany(now: CFTimeInterval) {
-        guard now >= nextCompany else { return }
-        let content = Need.allCases.allSatisfy { needs.state[$0] >= needs.config.lowThreshold }
-        let calm: Set<Behavior> = [.idle, .sit, .read, .music, .watchTV, .walk]
-        guard content, body.mode == .grounded, calm.contains(brain.current), userIdleSeconds < 60 else { return }
-        nextCompany = now + Double.random(in: 20 * 60...40 * 60)
-        sayNow(mood: "company", now: now)
+        mind.gotAttention()
+        if mind.askingFor == need { _ = mind.answer() }
+        give(need)
     }
 
     func applyProfile(_ profile: PetProfile) {
         character = profile.character
-        askForCare = profile.askForCare
-        // Switched off mid-request: stop asking right away.
-        if !askForCare && (brain.current == .askCare || brain.current == .beg) {
-            askingFor = nil
-            brain.finishCurrent()
-        }
+        mind.asksForCare = profile.askForCare
         sounds.enabled = profile.soundsOn
         petSound = profile.character == .sheep ? .petSheep : .petCorgi
     }
@@ -974,6 +898,7 @@ final class PetController {
     }
 
     private func startPeek(_ spot: EdgePeek) {
+        mind.putAway()
         peek = EdgePeekSession(spot: spot, stay: .random(in: EdgePeekSession.stay))
         let scale = targetScale(on: spot.screen)
         executor.peekStandX = spot.standX(bounds: backend.bounds(for: spot.animState), scale: scale)
@@ -1069,7 +994,7 @@ final class PetController {
             ?? animState(for: brain.current, mode: body.mode, isMoving: body.isMoving,
                          isRunning: body.isRunning, carrying: executor.carryingBall)
         if (body.mode == .grounded || body.mode == .roaming), brain.current == .askCare && !body.isMoving {
-            state = askingFor == .thirst ? .thirsty : .beg   // asking nicely
+            state = mind.askingFor == .thirst ? .thirsty : .beg   // asking nicely
         }
         // Coming down after floating by the cursor is something it does, not a fall: no flailing.
         if body.isFloatingDown { state = ignoredFloat ? .roam : .happy }
@@ -1124,7 +1049,7 @@ extension PetController: SceneInputHandler {
         let pulled = hypot(global.x - start.x, global.y - start.y)
         if !dragging && (pulled > 14 || (pulled > 6 && CACurrentMediaTime() - pressTime > 0.3)) {
             dragging = true
-            boredom.noteInteraction()
+            mind.pickedUp()
             body.pickUp()
             sounds.play(.pickup)
             brain.interrupt(with: .dangle, duration: .infinity)
@@ -1155,9 +1080,9 @@ extension PetController: SceneInputHandler {
                         ?? ClingFinder.find(global, windows: world.windows),               // or where you let go
                       let contact = ClingFinder.contact(spot, windows: world.windows),
                       rects(placementRects(world.screens, bounds: backend.bounds(for: spot.animState)), contain: contact) {
-                // Dropped near a window edge: hold on to it until bored.
+                // Dropped near a window edge: hold on to it for a good while.
                 body.startClinging(spot, at: contact)
-                brain.interrupt(with: .cling, duration: Double.random(in: 180...360))
+                brain.interrupt(with: .cling, duration: .random(in: brain.config.durations[.cling] ?? 1800...2400))
                 beginBehavior(.cling)
             } else if let spot = edgePeekSpot() {
                 // Dropped by a screen edge: it hides behind it and peeks back in for a few minutes.
@@ -1182,13 +1107,10 @@ extension PetController: SceneInputHandler {
 
     func pet() {
         if peek != nil { return }
-        boredom.noteInteraction()
+        mind.gotAttention()
         lastClickPet = CACurrentMediaTime()
-        if brain.current == .askCare, let need = askingFor {
-            askingFor = nil
-            fulfill(need)
-            say(mood: SpeechLibrary.thanks(for: need), delay: 1.2)
-            lastAutoLine = CACurrentMediaTime()
+        if let need = mind.answer() {
+            give(need)
             return
         }
         if chaseMe {
@@ -1199,15 +1121,12 @@ extension PetController: SceneInputHandler {
             }
             return
         }
-        if brain.current.countsAsSleep {
-            brain.finishCurrent()
-            needs.setAsleep(false)
-        }
+        mind.wake()
         if needs.pet() {
             sounds.play(petSound)
             Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 3)
             playback.requestReaction(.wiggle, mode: body.mode)
-            if Int.random(in: 0..<4) == 0 { sayNow(mood: "happy", now: CACurrentMediaTime()) }
+            if Int.random(in: 0..<4) == 0, CACurrentMediaTime() - lastLine >= 60 { say(mood: "happy") }
         }
     }
 }

@@ -42,13 +42,14 @@ final class NeedsTests: XCTestCase {
         XCTAssertEqual(engine.state.hunger, 0)
     }
 
-    func testOfflineCatchUpStopsAtFloor() {
+    func testAwayForDaysItIsPeckishNotMiserable() {
         let clock = FakeClock()
         let engine = makeEngine(clock)
         clock.advance(3600 * 48)
         let away = engine.catchUpOffline()
         XCTAssertEqual(away, 3600 * 48, accuracy: 0.001)
-        for need in Need.allCases { XCTAssertEqual(engine.state[need], 15, accuracy: 0.001) }
+        for need in Need.allCases where need != .energy { XCTAssertEqual(engine.state[need], 40, accuracy: 0.001) }
+        XCTAssertEqual(engine.state.energy, 100, "it slept the whole time")
     }
 
     func testOfflineCatchUpDoesNotRaiseStatsAlreadyBelowFloor() {
@@ -59,6 +60,31 @@ final class NeedsTests: XCTestCase {
         clock.advance(3600)
         engine.catchUpOffline()
         XCTAssertEqual(engine.state.hunger, 5)
+    }
+
+    func testNeedsDropSlowlyWhileItRests() {
+        for how in ["asleep", "away"] {
+            let clock = FakeClock()
+            let engine = makeEngine(clock)
+            if how == "asleep" { engine.setAsleep(true) } else { engine.isAway = true }
+            clock.advance(3600)
+            engine.tick()
+            XCTAssertEqual(engine.state.hunger, 68, accuracy: 0.001, how)
+            XCTAssertEqual(engine.state.energy, 90, accuracy: 0.001, how)
+            clock.advance(3600 * 24)
+            engine.tick()
+            XCTAssertEqual(engine.state.hunger, 40, accuracy: 0.001, how)
+        }
+    }
+
+    func testTimeBeforeGoingAwayCountsInFull() {
+        let clock = FakeClock()
+        let engine = makeEngine(clock)
+        clock.advance(3600)
+        engine.isAway = true
+        clock.advance(3600)
+        engine.isAway = false
+        XCTAssertEqual(engine.state.hunger, 70 - 8 - 2, accuracy: 0.001)
     }
 
     func testClockGoingBackwardsChangesNothing() {
@@ -94,7 +120,7 @@ final class CareActionTests: XCTestCase {
         e.bath()
         XCTAssertEqual(e.state.cleanliness, 100)
         e.play()
-        XCTAssertEqual(e.state.happiness, 95)
+        XCTAssertEqual(e.state.happiness, 100)
         XCTAssertEqual(e.state.careXP, 3)
     }
 

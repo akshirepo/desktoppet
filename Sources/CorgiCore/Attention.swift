@@ -31,23 +31,27 @@ public final class BoredomTimer {
     public var minHappiness = 50.0
     public var minEnergy = 40.0
     let clock: Clock
-    private var lastInteraction: Date
+    public private(set) var lastInteraction: Date
+    private var lastFun = Date.distantPast
 
     public init(clock: Clock) {
         self.clock = clock
         lastInteraction = clock.now
     }
 
-    /// Pets, drags, catches, menu care actions, and starting a ball chase all count.
+    /// Pets, drags, catches and menu care actions all count.
     public func noteInteraction() {
         lastInteraction = clock.now
     }
+
+    /// It found itself something fun to do. That cures the boredom for a while, but it isn't company.
+    public func playedAlone() { lastFun = clock.now }
 
     public var secondsSinceInteraction: TimeInterval {
         max(0, clock.now.timeIntervalSince(lastInteraction))
     }
 
     public func isBored(_ needs: NeedsState) -> Bool {
-        secondsSinceInteraction >= threshold && needs.happiness > minHappiness && needs.energy > minEnergy
+        min(secondsSinceInteraction, abs(clock.now.timeIntervalSince(lastFun))) >= threshold && needs.happiness > minHappiness && needs.energy > minEnergy
     }
 }

@@ -1,0 +1,270 @@
+import Foundation
+
+/// Everything the pet decides: what to do next, when to rest, when to ask for something, when to say hello.
+/// It knows nothing about windows or drawing. The app tells it what it can sense and carries out what comes back,
+/// and a test can live through a whole workday with it.
+public final class PetMind {
+    /// What the pet can tell about you and about where it is.
+    public struct Senses {
+        /// Seconds since you last touched the keyboard or mouse.
+        public var idleSeconds: TimeInterval = 0
+        public var fullScreen = false
+        /// Your microphone or camera is on.
+        public var inCall = false
+        public var mode: BodyMode = .grounded
+        /// Put away behind a screen edge.
+        public var hiding = false
+        /// You're dragging it, or have the mouse down on it.
+        public var inHand = false
+        public var chasingYou = false
+        public var ballInPlay = false
+        /// A step it has to finish first (sitting down, getting up) is playing.
+        public var midMove = false
+        public var atHome = false
+        public var secondsAwayFromHome: TimeInterval = 0
+        public var canHop = false
+        /// You put it down here a little while ago.
+        public var stayPut = false
+
+        public init() {}
+
+        /// Not a moment to draw attention to itself.
+        public var hush: Bool { fullScreen || inCall }
+    }
+
+    public enum Event: Equatable {
+        /// Start doing this (`brain.current` already says so).
+        case begin(Behavior)
+        /// You're back after a short pause and it was dozing.
+        case wokeUp
+        /// Show that it could do with this, without coming over.
+        case hint(Need)
+        /// Say a line from this mood.
+        case say(mood: String)
+        case moment(Moment)
+    }
+
+    public let needs: NeedsEngine
+    public let brain: Brain
+    public let boredom: BoredomTimer
+    public let rest = RestMonitor()
+    public private(set) var asking = Asking()
+    /// The Ask for Care setting.
+    public var asksForCare = true {
+        didSet { if !asksForCare, brain.current == .askCare || brain.current == .beg { stopAsking() } }
+    }
+    /// What it came over to ask for, while `brain.current == .askCare`.
+    public private(set) var askingFor: Need?
+
+    /// It asks for nothing this long after you sit back down or it comes out from the screen edge.
+    public var settleIn: TimeInterval = 10 * 60
+    /// How long a visit waits for you.
+    public var visitSeconds: TimeInterval = 14
+    /// Friendly remarks while you work are this far apart.
+    public var companyEvery: ClosedRange<TimeInterval> = 20 * 60...40 * 60
+
+    private let clock: Clock
+    private let calendar: Calendar
+    private var askedAt = Date.distantPast
+    private var lastHere: Date
+    private var lastRan = Date.distantPast
+    private var nextCompany: Date
+    private var welcome: (moment: Moment, until: Date)?
+    private var restElapsed: TimeInterval = 0
+    private var askElapsed: TimeInterval = 0
+    private var wasHiding = false
+
+    public init(needs: NeedsEngine, brain: Brain = Brain(), clock: Clock = SystemClock(), calendar: Calendar = .current) {
+        self.needs = needs
+        self.brain = brain
+        self.clock = clock
+        self.calendar = calendar
+        boredom = BoredomTimer(clock: clock)
+        lastHere = clock.now
+        nextCompany = clock.now.addingTimeInterval(.random(in: companyEvery))
+    }
+
+    // MARK: What happens to it
+
+    /// You petted it, played with it or looked after it.
+    public func gotAttention() {
+        boredom.noteInteraction()
+        asking.gotAttention(at: clock.now)
+    }
+
+    /// You picked it up. That's contact, but it isn't an invitation to ask for more.
+    public func pickedUp() { boredom.noteInteraction() }
+
+    /// You put it away at a screen edge: "not now".
+    public func putAway() { asking.ignored(at: clock.now) }
+
+    public func ran() { lastRan = clock.now }
+
+    /// Clicked while asking: returns what it wanted, which the caller now gives it.
+    public func answer() -> Need? {
+        guard brain.current == .askCare, let need = askingFor else { return nil }
+        askingFor = nil
+        gotAttention()
+        return need
+    }
+
+    /// Call whenever a behavior starts, however it came about. True when that ends a visit you ignored: nothing
+    /// you did since it came over had to do with it.
+    public func began(_ b: Behavior) -> Bool {
+        if needs.state.isAsleep != b.countsAsSleep { needs.setAsleep(b.countsAsSleep) }
+        guard b != .askCare, askingFor != nil else { return false }
+        askingFor = nil
+        guard boredom.lastInteraction < askedAt else { return false }
+        asking.ignored(at: clock.now)
+        return true
+    }
+
+    public func wake() {
+        if brain.current.countsAsSleep { brain.finishCurrent() }
+        if needs.state.isAsleep { needs.setAsleep(false) }
+    }
+
+    /// Debug: comes over and asks for `need` now.
+    public func visit(for need: Need) -> Event {
+        askingFor = need
+        askedAt = clock.now
+        brain.interrupt(with: .askCare, duration: visitSeconds)
+        return .begin(.askCare)
+    }
+
+    private func stopAsking() {
+        askingFor = nil
+        brain.finishCurrent()
+    }
+
+    /// The app has just started, `after` seconds since it was last running. Always says something.
+    public func launched(after: TimeInterval) {
+        let now = clock.now
+        let moment = Moments.comingBack(after: after, lastSeen: now.addingTimeInterval(-after), now: now, calendar: calendar)
+        arrive(moment.flatMap { $0 == .glance ? nil : $0 } ?? .welcome(mood: "hello"), at: now)
+    }
+
+    private func arrive(_ moment: Moment, at now: Date) {
+        welcome = (moment, now.addingTimeInterval(60))
+        asking.hold(until: now.addingTimeInterval(settleIn))
+        nextCompany = max(nextCompany, now.addingTimeInterval(settleIn))
+    }
+
+    // MARK: Every tick
+
+    public func update(dt: TimeInterval, _ s: Senses) -> [Event] {
+        let now = clock.now
+        needs.isAway = s.hiding
+        needs.tick()
+        noticeYou(s, now)
+        var events = updateRest(dt: dt, s)
+        if let hello = greeting(s, now) { return events.filter { $0 != .wokeUp } + hello }
+        if !s.midMove, let next = brain.update(dt: dt, context(s)) { events.append(.begin(next)) }
+        events += ask(dt: dt, s, now)
+        events += remark(s, now)
+        return events
+    }
+
+    /// Noticing that you were gone needs no lock or sleep notice: it's simply been long since you touched anything.
+    private func noticeYou(_ s: Senses, _ now: Date) {
+        if wasHiding && !s.hiding { asking.hold(until: now.addingTimeInterval(settleIn)) }
+        wasHiding = s.hiding
+        // Talking in a call or watching something full screen, you're here without touching anything.
+        guard s.idleSeconds < 5 || s.hush else { return }
+        if let moment = Moments.comingBack(after: now.timeIntervalSince(lastHere), lastSeen: lastHere, now: now, calendar: calendar) {
+            arrive(moment, at: now)
+        }
+        lastHere = now
+    }
+
+    private func context(_ s: Senses) -> BrainContext {
+        BrainContext(needs: needs.state, lowThreshold: needs.config.lowThreshold, canHop: s.canHop, atHome: s.atHome,
+                     secondsAwayFromHome: s.secondsAwayFromHome, bored: boredom.isBored(needs.state),
+                     secondsSinceInteraction: boredom.secondsSinceInteraction, stayPut: s.stayPut, hush: s.hush)
+    }
+
+    /// Dozes off when you step away or something is full screen. Looks twice a second, not every frame.
+    private func updateRest(dt: TimeInterval, _ s: Senses) -> [Event] {
+        restElapsed += dt
+        guard restElapsed >= 0.5 else { return [] }
+        defer { restElapsed = 0 }
+        // A nap or a doze over the book is already rest; it mustn't yawn over it.
+        let busy = s.inHand || s.chasingYou || s.hiding || [.held, .roaming, .clinging, .peeking].contains(s.mode)
+            || [.ballChase, .sleep, .readSleep].contains(brain.current)
+        switch rest.update(dt: restElapsed, idleSeconds: s.idleSeconds, fullScreen: s.fullScreen, busy: busy) {
+        case .startYawn?: return [interrupt(.yawn, for: .infinity)]
+        case .fallAsleep?: return [interrupt(.idleSleep, for: .infinity)]
+        case .wake?:
+            guard brain.current == .yawn || brain.current == .idleSleep else { return [] }
+            brain.finishCurrent()
+            needs.setAsleep(false)
+            return [.wokeUp]
+        case nil:
+            // Still resting but something (a fall) took it out of its sleep: settle back down.
+            guard rest.phase == .asleep, brain.current != .idleSleep, brain.current != .fall, s.mode == .grounded, !busy else { return [] }
+            return [interrupt(.idleSleep, for: .infinity)]
+        }
+    }
+
+    private func interrupt(_ b: Behavior, for seconds: TimeInterval) -> Event {
+        brain.interrupt(with: b, duration: seconds)
+        return .begin(b)
+    }
+
+    private static let busyDoing: Set<Behavior> = [.eat, .drink, .bath, .fetch, .ballChase, .greet, .yawn, .dangle, .fall,
+                                                   .chaseMe, .askCare, .beg, .peek, .arrive, .hopToWindow]
+
+    /// Free to say or ask for something of its own accord.
+    private func isFree(_ s: Senses) -> Bool {
+        !s.hush && !s.hiding && !s.inHand && !s.chasingYou && !s.ballInPlay && (s.mode == .grounded || s.mode == .clinging)
+            && !brain.current.countsAsSleep && !Self.busyDoing.contains(brain.current)
+    }
+
+    /// Says hello once it can: a wave from the floor, just the words while it's holding on to a window.
+    private func greeting(_ s: Senses, _ now: Date) -> [Event]? {
+        guard let hello = welcome else { return nil }
+        guard now < hello.until, !s.hiding else {
+            welcome = nil
+            return nil
+        }
+        guard s.idleSeconds < 5 else { return nil }
+        // Napping when you walk in: that's worth waking up for.
+        if s.mode == .grounded, !s.hush, brain.current.countsAsSleep, rest.phase == .awake, hello.moment != .glance { wake() }
+        guard isFree(s), !s.midMove else { return nil }
+        welcome = nil
+        var events: [Event] = []
+        if s.mode == .grounded, hello.moment != .glance { events.append(interrupt(.greet, for: 4.5)) }
+        events.append(.moment(hello.moment))
+        if hello.moment != .glance, let days = needs.daysToCelebrate(calendar: calendar) { events.append(.moment(.daysTogether(days))) }
+        return events
+    }
+
+    private func ask(dt: TimeInterval, _ s: Senses, _ now: Date) -> [Event] {
+        askElapsed += dt
+        guard askElapsed >= 1 else { return [] }
+        askElapsed = 0
+        guard asksForCare, welcome == nil,
+              let ask = asking.next(needs: needs.state, now: now, secondsSinceInteraction: boredom.secondsSinceInteraction,
+                                    blocked: !isFree(s) || s.midMove || s.idleSeconds > 60,
+                                    afterExercise: now.timeIntervalSince(lastRan) < 120) else { return [] }
+        switch ask {
+        case .visit(let need):
+            // Holding on to a window it stays there and waits.
+            guard s.mode == .grounded else { return [] }
+            asking.asked(ask, at: now)
+            return [visit(for: need)]
+        case .hint(let need):
+            asking.asked(ask, at: now)
+            return (s.mode == .grounded ? [interrupt(.beg, for: 5)] : []) + [.hint(need)]
+        }
+    }
+
+    /// A new level as soon as it's reached, and now and then, while you're working and it's content, something friendly.
+    private func remark(_ s: Senses, _ now: Date) -> [Event] {
+        guard isFree(s), !s.midMove, s.idleSeconds < 60, welcome == nil else { return [] }
+        if let level = needs.levelToCelebrate() { return [.moment(.level(level))] }
+        guard now >= nextCompany, Need.allCases.allSatisfy({ !needs.isLow($0) }) else { return [] }
+        nextCompany = now.addingTimeInterval(.random(in: companyEvery))
+        return [.say(mood: Moments.isLate(now, calendar: calendar) ? "late" : "company")]
+    }
+}

@@ -64,48 +64,48 @@ final class RoutineTests: XCTestCase {
         XCTAssertGreaterThan(brain().weights(ctx(energy: 35))[.sleep]!, 0)
     }
 
-    func testStaysCloseWhenYouJustInteractedAndTakesUpHobbiesWhenAlone() {
-        let engaged = brain().weights(ctx(sinceInteraction: 10))
-        let alone = brain().weights(ctx(sinceInteraction: 900))
-        for h in Behavior.hobbies { XCTAssertGreaterThan(alone[h]!, engaged[h]! * 5, "\(h)") }
-        XCTAssertGreaterThan(engaged[.chaseCursor]!, 2)
-        XCTAssertEqual(alone[.chaseCursor], 0)
-        XCTAssertGreaterThan(brain().weights(ctx(sinceInteraction: 900, atHome: false))[.goHome]!, 3)
+    func testLivelyWhileYouPlayWithItAndSettledWhenYouAreBusy() {
+        let engaged = brain().weights(ctx(sinceInteraction: 10)), busy = brain().weights(ctx(sinceInteraction: 900))
+        for h in [Behavior.read, .music, .watchTV] { XCTAssertGreaterThan(busy[h]!, engaged[h]! * 5, "\(h)") }
+        for b in [Behavior.chaseCursor, .walk, .zoomies, .wave] { XCTAssertGreaterThan(engaged[b]!, busy[b]!, "\(b)") }
+        XCTAssertEqual(busy[.chaseCursor], 0)
     }
 
-    func testSticksWithAHobbyWhileAlone() {
+    func testHobbiesLastMinutesWhileYouAreBusyAndSecondsWhileYouPlay() {
+        for seed in UInt64(1)...60 {
+            let b = brain(seed: seed)
+            b.interrupt(with: .idle, duration: 0)
+            guard let next = b.update(dt: 0.1, ctx(energy: 80, sinceInteraction: 900)), [.read, .music, .watchTV].contains(next) else { continue }
+            XCTAssertGreaterThanOrEqual(b.remaining, 180, "\(next)")
+            // You come and play: it doesn't sit there reading for another five minutes.
+            b.update(dt: 0.1, ctx(energy: 80, sinceInteraction: 1))
+            XCTAssertLessThanOrEqual(b.remaining, 90, "\(next)")
+        }
+    }
+
+    func testSometimesSticksWithAHobbyWhileYouAreBusy() {
         var repeats = 0
         for seed in UInt64(1)...200 {
             let b = brain(seed: seed)
             b.interrupt(with: .watchTV, duration: 1)
             if b.update(dt: 2, ctx(sinceInteraction: 900)) == .watchTV { repeats += 1 }
         }
-        XCTAssertGreaterThan(repeats, 120)   // 60% stick, plus the odd fresh pick of TV
+        XCTAssertTrue((80...150).contains(repeats), "\(repeats)")   // 40% stick, plus fresh picks of TV
     }
 
-    func testHungryOrThirstyBegsAndSkipsHobbies() {
-        for c in [ctx(hunger: 10, sinceInteraction: 900), ctx(thirst: 10, sinceInteraction: 900)] {
-            let w = brain().weights(c)
-            XCTAssertGreaterThan(w[.beg]!, 5)
-            XCTAssertEqual(w[.zoomies], 0)
-            XCTAssertLessThan(w[.watchTV]!, brain().weights(ctx(sinceInteraction: 900))[.watchTV]!)
-        }
-        let b = brain()
-        b.interrupt(with: .watchTV, duration: 1)
-        var thirsty = 0
-        for _ in 0..<50 {
-            b.interrupt(with: .watchTV, duration: 1)
-            if b.update(dt: 2, ctx(thirst: 10, sinceInteraction: 900)) == .watchTV { thirsty += 1 }
-        }
-        XCTAssertLessThan(thirsty, 15)
+    func testStaysPutAndQuietInACall() {
+        var c = ctx(sinceInteraction: 5)
+        c.hush = true
+        let w = brain().weights(c)
+        XCTAssertEqual(Set(w.filter { $0.value > 0 }.keys), [.idle, .sit, .read, .music, .watchTV])
     }
 
     func testAsksForWaterSoonerAfterExercise() {
         var s = NeedsState.fresh(at: Date(timeIntervalSince1970: 0))
         s.thirst = 50
-        let asker = CareAsker()
+        let asker = Asking()
         XCTAssertNil(asker.next(needs: s, now: Date(), blocked: false))
-        XCTAssertEqual(asker.next(needs: s, now: Date(), blocked: false, afterExercise: true), .thirst)
+        XCTAssertEqual(asker.next(needs: s, now: Date(), blocked: false, afterExercise: true), .visit(.thirst))
         s.thirst = 70
         s.cleanliness = 50
         XCTAssertNil(asker.next(needs: s, now: Date(), blocked: false, afterExercise: true))
@@ -144,12 +144,5 @@ final class RoutineTests: XCTestCase {
             }
             XCTAssertLessThanOrEqual(abs(body.position.x - 500), 305)
         }
-    }
-
-    func testWithAskForCareOffItNeverBegs() {
-        var c = ctx(hunger: 5, thirst: 5)
-        XCTAssertGreaterThan(brain().weights(c)[.beg]!, 5)
-        c.asksForCare = false
-        XCTAssertEqual(brain().weights(c)[.beg], 0)
     }
 }

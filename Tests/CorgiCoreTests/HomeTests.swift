@@ -62,9 +62,4 @@ final class HomeTests: XCTestCase {
         clock.advance(-600)
         XCTAssertEqual(home.secondsAway, 0)
     }
-
-    func testGreetingLines() {
-        XCTAssertEqual(Greeting.lines(awaySeconds: 0), ["Hi!"])
-        XCTAssertEqual(Greeting.lines(awaySeconds: 3601), ["Hi!", "Missed you!"])
-    }
 }

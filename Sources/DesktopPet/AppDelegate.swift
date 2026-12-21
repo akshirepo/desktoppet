@@ -33,14 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         installEditMenu()
         controller = PetController(needs: needs, backend: makeBackend())
         controller.applyProfile(profile)
+        controller.mind.launched(after: awaySeconds)
         controller.start()
         if profile.launchAtLogin {
             LoginItem.apply(true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { LoginItem.askForApprovalIfNeeded() }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            guard let self else { return }
-            self.controller.greet(awaySeconds: self.awaySeconds)
         }
         if !profile.askedForName {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in

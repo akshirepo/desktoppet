@@ -22,7 +22,7 @@ final class ThirstTests: XCTestCase {
         s.thirst = 20
         let e = NeedsEngine(state: s, clock: clock)
         e.drink()
-        XCTAssertEqual(e.state.thirst, 70, accuracy: 0.001)
+        XCTAssertEqual(e.state.thirst, 90, accuracy: 0.001)
         XCTAssertEqual(e.state.careXP, 1)
         e.drink()
         XCTAssertEqual(e.state.thirst, 100)
@@ -33,7 +33,7 @@ final class ThirstTests: XCTestCase {
         let e = NeedsEngine(state: .fresh(at: clock.now), clock: clock)
         clock.advance(3600 * 48)
         e.catchUpOffline()
-        XCTAssertEqual(e.state.thirst, 15, accuracy: 0.001)
+        XCTAssertEqual(e.state.thirst, 40, accuracy: 0.001)
     }
 
     func testOldSavesWithoutThirstLoadAtSeventy() throws {
@@ -50,6 +50,6 @@ final class ThirstTests: XCTestCase {
         XCTAssertEqual(SpeechLibrary.category(for: .thirst, variant: 0), "thirsty")
         var s = NeedsState.fresh(at: Date(timeIntervalSince1970: 0))
         s.thirst = 5
-        XCTAssertEqual(CareAsker().next(needs: s, now: Date(timeIntervalSince1970: 0), blocked: false), .thirst)
+        XCTAssertEqual(Asking().next(needs: s, now: Date(timeIntervalSince1970: 0), blocked: false), .visit(.thirst))
     }
 }

@@ -19,11 +19,13 @@ final class SoundPlayer {
     }
 
     var enabled = false
+    /// You're in a call.
+    var muted = false
     private var cache: [Effect: NSSound] = [:]
     private let folder = Bundle.main.resourceURL?.appendingPathComponent("Sounds")
 
     func play(_ effect: Effect) {
-        guard enabled else { return }
+        guard enabled, !muted else { return }
         guard let sound = cache[effect] ?? load(effect) else { return }
         cache[effect] = sound
         sound.volume = effect.volume

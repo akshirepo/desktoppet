@@ -15,7 +15,7 @@ public enum Behavior: String, CaseIterable {
 
     /// Behaviors the brain picks on its own. The rest only happen through `interrupt`.
     public static let autonomous: [Behavior] = [
-        .idle, .walk, .sit, .sleep, .zoomies, .chaseCursor, .hopToWindow, .beg,
+        .idle, .walk, .sit, .sleep, .zoomies, .chaseCursor, .hopToWindow,
         .goHome, .read, .music, .watchTV, .wave, .turnAround, .playBallHome, .ballChase,
     ]
 
@@ -36,23 +36,29 @@ public enum Behavior: String, CaseIterable {
 }
 
 public struct BrainConfig {
+    /// How long things last while you're paying it attention.
     public var durations: [Behavior: ClosedRange<Double>] = [
-        .idle: 3...8, .walk: 3...8, .sit: 4...10, .sleep: 60...180,
-        .zoomies: 4...8, .chaseCursor: 5...5, .hopToWindow: 6...8, .beg: 6...10,
+        .idle: 4...10, .walk: 3...8, .sit: 6...14, .sleep: 60...180,
+        .zoomies: 4...8, .chaseCursor: 5...5, .hopToWindow: 6...8, .beg: 5...6,
         .goHome: 30...30, .read: 20...60, .readSleep: 30...90, .music: 20...60, .watchTV: 30...90,
         .wave: 2...2, .turnAround: 3...5, .playBallHome: 8...15, .ballChase: 30...30,
-        .cling: 180...360, .yawn: 2.5...3,
+        .yawn: 2.5...3, .cling: 1800...2400,
+    ]
+    /// And while you're busy with something else: it settles down with a book for minutes at a time, so it isn't
+    /// flickering in the corner of your eye. Anything not listed lasts as long as above.
+    public var calmDurations: [Behavior: ClosedRange<Double>] = [
+        .idle: 20...50, .sit: 60...150, .read: 180...480, .readSleep: 180...360, .music: 180...420,
+        .watchTV: 240...600,
     ]
     public var wakeEnergy = 95.0
     /// Seconds of reading before the one-time doze roll, and the chance it dozes off.
     public var readDozeAfter = 15.0
+    public var calmReadDozeAfter = 120.0
     public var readDozeChance = 0.3
-    /// Within this long of your last pet, click or care action it stays close and attentive.
+    /// Within this long of your last pet, click or care action it stays close and lively.
     public var engagedFor: TimeInterval = 120
-    /// After this long with no attention it settles at home into a hobby.
-    public var aloneAfter: TimeInterval = 600
-    /// Chance it keeps going with the same hobby instead of picking something new.
-    public var hobbyStickiness = 0.6
+    /// Chance it keeps going with the same hobby instead of picking something new, while you're busy.
+    public var hobbyStickiness = 0.4
     /// Below this energy it yawns and goes to sleep instead of picking something else.
     public var bedtimeEnergy = 25.0
 
@@ -69,15 +75,15 @@ public struct BrainContext {
     public var secondsSinceInteraction: TimeInterval
     /// Just put down somewhere by the user: stay around there instead of heading home.
     public var stayPut: Bool
-    /// Ask for Care is on: it may beg for food or water. Off, it never begs.
-    public var asksForCare: Bool
+    /// You're in a call or a full screen app: it keeps to something quiet where it is.
+    public var hush: Bool
 
     public init(needs: NeedsState, lowThreshold: Double, canHop: Bool,
                 atHome: Bool = false, secondsAwayFromHome: TimeInterval = 0, bored: Bool = false,
-                secondsSinceInteraction: TimeInterval = 0, stayPut: Bool = false, asksForCare: Bool = true) {
+                secondsSinceInteraction: TimeInterval = 0, stayPut: Bool = false, hush: Bool = false) {
         self.secondsSinceInteraction = secondsSinceInteraction
         self.stayPut = stayPut
-        self.asksForCare = asksForCare
+        self.hush = hush
         self.needs = needs
         self.lowThreshold = lowThreshold
         self.canHop = canHop
@@ -106,68 +112,45 @@ public final class Brain {
         Double(rng.next() >> 11) / Double(1 << 53)
     }
 
+    /// You petted it or played with it a moment ago, so it's lively. Otherwise it keeps you quiet company.
+    public func isEngaged(_ ctx: BrainContext) -> Bool {
+        !ctx.hush && ctx.secondsSinceInteraction < config.engagedFor
+    }
+
+    /// Things it can do without moving about or making a show of it.
+    private static let quiet: Set<Behavior> = [.idle, .sit, .sleep, .read, .music, .watchTV]
+
     public func weights(_ ctx: BrainContext) -> [Behavior: Double] {
         let n = ctx.needs
-        var w: [Behavior: Double] = [
-            .idle: 3, .walk: 4, .sit: 2, .sleep: 0.5,
-            .zoomies: 0.5, .chaseCursor: 0.5, .hopToWindow: 1, .beg: 0,
-            .read: 1, .music: 1, .watchTV: 1, .wave: 0.5, .turnAround: 0.5, .playBallHome: 0.5,
-            .goHome: ctx.atHome ? 0 : min(8, max(0, ctx.secondsAwayFromHome) / 60),
-            .ballChase: ctx.bored ? 6 : 0,
-        ]
-        if ctx.atHome {
-            for b in [Behavior.read, .music, .watchTV, .playBallHome] { w[b]! *= 3 }
-            for b in [Behavior.wave, .turnAround] { w[b]! *= 2 }
-            for b in [Behavior.walk, .zoomies, .hopToWindow] { w[b]! *= 0.5 }
-        }
-        if n.happiness > 70 && n.energy > 60 {
-            w[.zoomies]! += 1.5
-            w[.chaseCursor]! += 1.5
-            w[.hopToWindow]! += 1.5
+        let playful = n.happiness > 70 && n.energy > 60
+        var w: [Behavior: Double]
+        if isEngaged(ctx) {
+            w = [.idle: 3, .walk: 3, .sit: 4, .chaseCursor: playful ? 2.5 : 1.5, .wave: 1.5, .turnAround: 0.7,
+                 .zoomies: playful ? 1.5 : 0.3, .hopToWindow: playful ? 1.5 : 0.7,
+                 .read: 0.3, .music: 0.3, .watchTV: 0.3, .playBallHome: 0.7]
+        } else {
+            w = [.idle: 1, .walk: ctx.atHome ? 0.8 : 1.5, .sit: 2, .chaseCursor: 0, .wave: 0.2, .turnAround: 0.3,
+                 .zoomies: playful ? 0.3 : 0, .hopToWindow: playful ? 0.7 : 0.3,
+                 .read: 3, .music: 3, .watchTV: 3, .playBallHome: 0.6,
+                 .goHome: ctx.atHome || ctx.stayPut ? 0 : min(6, max(0, ctx.secondsAwayFromHome) / 60),
+                 .ballChase: ctx.bored ? 0.5 : 0]
         }
         if n.happiness < ctx.lowThreshold {
             w[.zoomies] = 0
             w[.walk]! *= 0.5
             w[.sit]! += 2
         }
-        let engaged = ctx.secondsSinceInteraction < config.engagedFor
-        let alone = ctx.secondsSinceInteraction >= config.aloneAfter
-        if engaged {
-            // You're paying attention, so it hangs around you instead of wandering off to a hobby.
-            w[.chaseCursor]! += 2
-            w[.wave]! += 1
-            w[.sit]! += 1
-            for b in Behavior.hobbies { w[b]! *= 0.3 }
-        } else if alone {
-            for b in Behavior.hobbies { w[b]! *= 3 }
-            if !ctx.atHome { w[.goHome]! += 4 }
-            w[.walk]! *= 0.5
-            w[.chaseCursor] = 0
-            w[.wave] = 0
-        }
-        let peckish = n.hunger < ctx.lowThreshold || n.thirst < ctx.lowThreshold
-        if peckish {
-            w[.beg]! += 6
-            w[.zoomies] = 0
-            for b in Behavior.hobbies { w[b]! *= 0.3 }
-        }
-        if ctx.stayPut { w[.goHome] = 0 }
-        if !ctx.asksForCare { w[.beg] = 0 }
+        if n.hunger < ctx.lowThreshold || n.thirst < ctx.lowThreshold { w[.zoomies] = 0 }
         // Only naps when it's actually getting tired.
         w[.sleep] = n.energy < 50 ? (50 - n.energy) / 5 : 0
         if n.energy < ctx.lowThreshold {
             w[.sleep]! += 10
-            w[.zoomies] = 0
-            w[.chaseCursor] = 0
-            w[.hopToWindow] = 0
-            w[.music] = 0
-            w[.wave] = 0
-            w[.turnAround] = 0
-            w[.playBallHome] = 0
-            w[.ballChase] = 0
+            for b in [Behavior.zoomies, .chaseCursor, .hopToWindow, .music, .wave, .turnAround, .playBallHome, .ballChase] {
+                w[b] = 0
+            }
         }
-        if n.energy >= config.wakeEnergy { w[.sleep] = 0 }
         if !ctx.canHop { w[.hopToWindow] = 0 }
+        if ctx.hush { for b in w.keys where !Self.quiet.contains(b) { w[b] = 0 } }
         return w
     }
 
@@ -185,12 +168,18 @@ public final class Brain {
     @discardableResult
     public func update(dt: TimeInterval, _ ctx: BrainContext) -> Behavior? {
         remaining -= dt
+        let engaged = isEngaged(ctx)
+        // Settled in for minutes and now you're playing with it: it finishes the page and gets up.
+        if engaged && config.calmDurations[current] != nil && !current.countsAsSleep {
+            remaining = min(remaining, config.durations[current]?.upperBound ?? 10)
+        }
         if current == .read {
             readElapsed += dt
-            if ctx.needs.energy < ctx.lowThreshold || (!readRolled && readElapsed >= config.readDozeAfter) {
+            let dozeAfter = engaged ? config.readDozeAfter : config.calmReadDozeAfter
+            if ctx.needs.energy < ctx.lowThreshold || (!readRolled && readElapsed >= dozeAfter) {
                 let doze = ctx.needs.energy < ctx.lowThreshold || random() < config.readDozeChance
                 readRolled = true
-                if doze { return start(.readSleep) }
+                if doze { return start(.readSleep, engaged: engaged) }
             }
         }
         guard remaining <= 0 else { return nil }
@@ -200,12 +189,14 @@ public final class Brain {
         }
         if let next = followUp(after: current, ctx) {
             let breather = current.exertion == .hard && next == .sit
-            let picked = start(next)
+            // Catching its breath and digesting take moments, whatever you're doing.
+            let brief = next == .sit
+            let picked = start(next, engaged: engaged || brief)
             catchingBreath = breather
             return picked
         }
         let pick = choose(ctx)
-        return start(pick == .read && ctx.needs.energy < ctx.lowThreshold ? .readSleep : pick)
+        return start(pick == .read && ctx.needs.energy < ctx.lowThreshold ? .readSleep : pick, engaged: engaged)
     }
 
     /// What naturally comes next, if anything: a breather after running, a sit after eating,
@@ -217,19 +208,18 @@ public final class Brain {
         if b == .yawn { return n.energy < 40 ? .sleep : nil }
         if b == .sleep { return .yawn }
         if n.energy < config.bedtimeEnergy && !b.countsAsSleep { return .yawn }
-        if Behavior.hobbies.contains(b), ctx.secondsSinceInteraction >= config.aloneAfter,
-           n.hunger >= ctx.lowThreshold, n.thirst >= ctx.lowThreshold, random() < config.hobbyStickiness {
+        if Behavior.hobbies.contains(b), config.calmDurations[b] != nil, !isEngaged(ctx), random() < config.hobbyStickiness {
             return b
         }
         return nil
     }
 
-    private func start(_ next: Behavior) -> Behavior {
+    private func start(_ next: Behavior, engaged: Bool) -> Behavior {
         current = next
         catchingBreath = false
         readElapsed = 0
         readRolled = false
-        let range = config.durations[next] ?? 3...8
+        let range = (engaged ? nil : config.calmDurations[next]) ?? config.durations[next] ?? 3...8
         remaining = range.lowerBound + random() * (range.upperBound - range.lowerBound)
         return next
     }

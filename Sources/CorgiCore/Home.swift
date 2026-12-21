@@ -60,12 +60,3 @@ public final class HomeTracker {
         return max(0, clock.now.timeIntervalSince(since))
     }
 }
-
-public enum Greeting {
-    public static let missedYouAfter: TimeInterval = 3600
-
-    /// Speech bubbles shown at launch, in order.
-    public static func lines(awaySeconds: TimeInterval) -> [String] {
-        awaySeconds > missedYouAfter ? ["Hi!", "Missed you!"] : ["Hi!"]
-    }
-}

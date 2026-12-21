@@ -2,6 +2,17 @@ import Foundation
 
 public enum Need: String, Codable, CaseIterable {
     case hunger, happiness, energy, cleanliness, thirst
+
+    /// Shown when the pack or the doodles have nothing better.
+    public var emoji: String {
+        switch self {
+        case .hunger: return "🍖"
+        case .cleanliness: return "🛁"
+        case .thirst: return "💧"
+        case .energy: return "💤"
+        case .happiness: return "🎾"
+        }
+    }
 }
 
 public struct NeedsConfig: Codable, Equatable {
@@ -12,13 +23,16 @@ public struct NeedsConfig: Codable, Equatable {
     public var cleanlinessPerHour = -3.0
     public var thirstPerHour = -10.0
     public var lowThreshold = 30.0
-    public var offlineFloor = 15.0
-    public var feedAmount = 40.0
+    /// While it rests (asleep, put away, the screen locked or the app closed) needs drop at this share of their
+    /// usual speed, and never below `restingFloor`, so a night away doesn't bring you back to a miserable pet.
+    public var restingShare = 0.25
+    public var restingFloor = 40.0
+    public var feedAmount = 60.0
     public var petAmount = 5.0
     public var petsPerMinute = 10
-    public var playAmount = 25.0
-    public var bathAmount = 60.0
-    public var drinkAmount = 50.0
+    public var playAmount = 40.0
+    public var bathAmount = 70.0
+    public var drinkAmount = 70.0
     public var catchAmount = 10.0
     /// Extra cost per minute of running hard (zoomies, Chase Me, ball chases) and of walking about.
     public var hardThirstPerMinute = 5.0
@@ -41,6 +55,9 @@ public struct NeedsState: Codable, Equatable {
     public var careXP: Int
     public var lastSaved: Date
     public var firstMet: Date
+    /// The last level and the last round number of days together it has celebrated. Nil in saves from before.
+    public var celebratedLevel: Int?
+    public var celebratedDays: Int?
 
     public static func fresh(at date: Date) -> NeedsState {
         NeedsState(hunger: 70, happiness: 70, energy: 70, cleanliness: 70, thirst: 70,
@@ -61,7 +78,7 @@ public struct NeedsState: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hunger, happiness, energy, cleanliness, thirst, isAsleep, careXP, lastSaved, firstMet
+        case hunger, happiness, energy, cleanliness, thirst, isAsleep, careXP, lastSaved, firstMet, celebratedLevel, celebratedDays
     }
 
     /// Saves from before thirst existed load with thirst at 70.
@@ -76,6 +93,8 @@ public struct NeedsState: Codable, Equatable {
         careXP = try c.decode(Int.self, forKey: .careXP)
         lastSaved = try c.decode(Date.self, forKey: .lastSaved)
         firstMet = try c.decode(Date.self, forKey: .firstMet)
+        celebratedLevel = try c.decodeIfPresent(Int.self, forKey: .celebratedLevel)
+        celebratedDays = try c.decodeIfPresent(Int.self, forKey: .celebratedDays)
     }
 
     public subscript(need: Need) -> Double {
@@ -113,26 +132,30 @@ public final class NeedsEngine {
         self.lastTick = clock.now
     }
 
-    func ratePerHour(_ need: Need, asleep: Bool) -> Double {
-        switch need {
-        case .hunger: return config.hungerPerHour
-        case .happiness: return config.happinessPerHour
-        case .energy: return asleep ? config.energyAsleepPerHour : config.energyAwakePerHour
-        case .cleanliness: return config.cleanlinessPerHour
-        case .thirst: return config.thirstPerHour
-        }
+    /// Put away, or you're not here: it rests, whatever pose it's in.
+    public var isAway = false {
+        willSet { if newValue != isAway { tick() } }
     }
 
-    /// Applies decay since `state.lastSaved`, never pushing a need below the offline floor.
+    private func change(_ need: Need, hours: Double, resting: Bool) -> Double {
+        let old = state[need]
+        let rate: Double
+        switch need {
+        case .hunger: rate = config.hungerPerHour
+        case .happiness: rate = config.happinessPerHour
+        case .cleanliness: rate = config.cleanlinessPerHour
+        case .thirst: rate = config.thirstPerHour
+        case .energy: rate = resting ? config.energyAsleepPerHour : config.energyAwakePerHour
+        }
+        guard resting, rate < 0 else { return min(100, max(0, old + rate * hours)) }
+        return max(min(old, config.restingFloor), old + rate * config.restingShare * hours)
+    }
+
+    /// The time since `state.lastSaved`, when the app was closed, spent resting. Returns how long that was.
     @discardableResult
     public func catchUpOffline() -> TimeInterval {
         let elapsed = max(0, clock.now.timeIntervalSince(state.lastSaved))
-        let hours = elapsed / 3600
-        for need in Need.allCases {
-            let old = state[need]
-            let decayed = old + ratePerHour(need, asleep: false) * hours
-            state[need] = min(100, max(min(old, config.offlineFloor), decayed))
-        }
+        for need in Need.allCases { state[need] = change(need, hours: elapsed / 3600, resting: true) }
         lastTick = clock.now
         return elapsed
     }
@@ -141,9 +164,7 @@ public final class NeedsEngine {
         let now = clock.now
         let hours = max(0, now.timeIntervalSince(lastTick)) / 3600
         lastTick = max(lastTick, now)
-        for need in Need.allCases {
-            state[need] = min(100, max(0, state[need] + ratePerHour(need, asleep: state.isAsleep) * hours))
-        }
+        for need in Need.allCases { state[need] = change(need, hours: hours, resting: state.isAsleep || isAway) }
     }
 
     public func isLow(_ need: Need) -> Bool {
@@ -203,6 +224,20 @@ public final class NeedsEngine {
     public func setAsleep(_ asleep: Bool) {
         tick()
         state.isAsleep = asleep
+    }
+
+    /// The new level or number of days to celebrate, once each. A save from before this existed starts from where it is.
+    func levelToCelebrate() -> Int? {
+        defer { state.celebratedLevel = level }
+        guard let last = state.celebratedLevel, level > last else { return nil }
+        return level
+    }
+
+    func daysToCelebrate(calendar: Calendar) -> Int? {
+        let reached = Moments.milestone(days: Moments.days(from: state.firstMet, to: clock.now, calendar: calendar))
+        defer { state.celebratedDays = reached }
+        guard let last = state.celebratedDays, reached > last else { return nil }
+        return reached
     }
 
     public func markSaved() {
