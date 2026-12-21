@@ -6,6 +6,21 @@ private final class RecordingAnimationBackend: AnimationPlaybackBackend {
     var once: [(state: AnimState, completion: () -> Void)] = []
     var duration: TimeInterval? = 2
     var completesSynchronously = false
+    /// Art still loading.
+    var loading: Set<Art> = []
+    var asked: [Art] = []
+    var bridges: [String] = []
+
+    func prepare(_ art: [Art]) -> Bool {
+        asked += art
+        return loading.isDisjoint(with: art)
+    }
+
+    func playBridge(_ name: String, completion: @escaping () -> Void) -> TimeInterval? {
+        bridges.append(name)
+        once.append((.idle, completion))
+        return duration
+    }
 
     func play(_ state: AnimState) { states.append(state) }
     func playOnce(_ state: AnimState, completion: @escaping () -> Void) -> TimeInterval? {
@@ -227,5 +242,67 @@ final class AnimationPlaybackTests: XCTestCase {
             playback.advance(dt: dt, mode: .grounded)
             XCTAssertEqual(playback.reactionState, .happy)
         }
+    }
+
+    // MARK: Art that isn't loaded yet
+
+    func testKeepsPlayingWhatIsOnScreenUntilTheNextArtIsLoaded() {
+        let backend = RecordingAnimationBackend()
+        let playback = AnimationPlayback(backend: backend)
+        playback.update(.idle, mode: .grounded)
+        backend.loading = [.state(.back)]
+        for _ in 0..<5 {
+            playback.update(.back, mode: .grounded)
+            playback.advance(dt: 0.03, mode: .grounded)
+        }
+        XCTAssertEqual(playback.currentState, .idle)
+        XCTAssertFalse(backend.states.contains(.back))
+        backend.loading = []
+        for _ in 0..<200 where playback.currentState != .back {
+            playback.update(.back, mode: .grounded)
+            playback.advance(dt: 0.03, mode: .grounded)
+            backend.once.last?.completion()
+        }
+        XCTAssertEqual(backend.states.last, .back)
+    }
+
+    func testLoadsEveryStepAheadAndWaitsOnlyForTheNextOne() throws {
+        let backend = RecordingAnimationBackend()
+        let bridges: Set<String> = ["stand>sit", "enter:watch"]
+        let playback = AnimationPlayback(backend: backend, graph: TransitionGraph(bridges: bridges))
+        playback.update(.idle, mode: .grounded)
+        backend.asked = []
+        backend.loading = [.state(.watch)]
+        playback.update(.watch, mode: .grounded)
+        XCTAssertTrue(backend.asked.contains(.state(.watch)), "asked for at the start")
+        XCTAssertFalse(backend.bridges.isEmpty, "the first step was ready, so it plays")
+        for _ in 0..<4 { backend.once.last?.completion() }
+        XCTAssertFalse(backend.states.contains(.watch))
+        XCTAssertTrue(playback.holdsGroundedMotion(in: .grounded), "it stays put at the end of the bridge meanwhile")
+        backend.loading = []
+        playback.advance(dt: 0.03, mode: .grounded)
+        XCTAssertEqual(playback.currentState, .watch)
+        XCTAssertEqual(backend.states.last, .watch)
+    }
+
+    func testPlaysAnywayWhenLoadingTakesTooLong() {
+        let backend = RecordingAnimationBackend()
+        let playback = AnimationPlayback(backend: backend)
+        playback.update(.eat, mode: .grounded)
+        backend.loading = [.state(.eatHalf)]
+        for _ in 0..<45 {
+            playback.update(.eatHalf, mode: .grounded)
+            playback.advance(dt: 1.0 / 30, mode: .grounded)
+        }
+        XCTAssertEqual(playback.currentState, .eatHalf)
+    }
+
+    func testInTheAirItNeverWaits() {
+        let backend = RecordingAnimationBackend()
+        let playback = AnimationPlayback(backend: backend)
+        playback.update(.idle, mode: .grounded)
+        backend.loading = [.state(.scared)]
+        playback.update(.scared, mode: .held)
+        XCTAssertEqual(backend.states.last, .scared)
     }
 }

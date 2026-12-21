@@ -33,6 +33,7 @@ final class PetController {
     /// Whether it was floating down on the last tick, to tell a soft landing from a real one.
     private var wasFloatingDown = false
     private var pressTime: CFTimeInterval = 0
+    private var lastDropLook: CFTimeInterval = 0
     /// Debug: runs "Check for Updates" with its answer going to the log and no dialog.
     var onCheckForUpdates: (() -> Void)?
     private let recorder = FrameRecorder()
@@ -398,6 +399,9 @@ final class PetController {
         }
         if b != .ballChase { endBall() }
         if chaseMe && b != .chaseMe && b != .dangle { chaseMe = false }
+        // Reactions play at once when they're needed, so their art is loaded ahead.
+        if b == .dangle || b == .fall { backend.prepare([.state(.land)]) }
+        if b.countsAsSleep { backend.prepare([.state(.wiggle)]) }
         if b == .yawn { sounds.play(.yawn) }
         if b == .eat { sounds.play(.eat) }
         if b == .drink {
@@ -589,7 +593,9 @@ final class PetController {
         let blocked = dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging && body.mode != .peeking)
             || brain.current.countsAsSleep || brain.current == .yawn
             || CACurrentMediaTime() - lastClickPet < hover.repeatEvery
-        if hover.update(dt: dt, hovering: hitRect.contains(cursor), blocked: blocked) { hoverPet() }
+        let hovering = hitRect.contains(cursor)
+        if hovering && !blocked { backend.prepare([.state(.happy), .state(.wiggle)]) }
+        if hover.update(dt: dt, hovering: hovering, blocked: blocked) { hoverPet() }
     }
 
     private func hoverPet() {
@@ -1059,6 +1065,26 @@ extension PetController: SceneInputHandler {
             body.moveHeld(to: CGPoint(x: global.x, y: global.y - backend.size.height * 0.8))
             refreshScreenBounds()
             clampBody()
+            prepareToLetGo(at: global)
+        }
+    }
+
+    /// The window edge it would hold on to if let go now: where its feet are, or where the cursor is.
+    private func clingSpot(cursor: CGPoint) -> (spot: ClingSpot, contact: CGPoint)? {
+        guard let spot = ClingFinder.find(body.position, windows: world.windows) ?? ClingFinder.find(cursor, windows: world.windows),
+              let contact = ClingFinder.contact(spot, windows: world.windows),
+              rects(placementRects(world.screens, bounds: backend.bounds(for: spot.animState)), contain: contact) else { return nil }
+        return (spot, contact)
+    }
+
+    /// Loads the art for where it would end up, so letting go of it is smooth.
+    private func prepareToLetGo(at cursor: CGPoint) {
+        guard CACurrentMediaTime() - lastDropLook > 0.1 else { return }
+        lastDropLook = CACurrentMediaTime()
+        if let cling = clingSpot(cursor: cursor) {
+            backend.prepare([.state(cling.spot.animState)])
+        } else if let edge = edgePeekSpot() {
+            backend.prepare([.bridge("enter:\(edge.animState.rawValue)"), .state(edge.animState)])
         }
     }
 
@@ -1076,12 +1102,9 @@ extension PetController: SceneInputHandler {
             if chaseMe {
                 brain.interrupt(with: .chaseMe, duration: .infinity)
                 beginBehavior(.chaseMe)
-            } else if let spot = ClingFinder.find(body.position, windows: world.windows)    // where its feet are
-                        ?? ClingFinder.find(global, windows: world.windows),               // or where you let go
-                      let contact = ClingFinder.contact(spot, windows: world.windows),
-                      rects(placementRects(world.screens, bounds: backend.bounds(for: spot.animState)), contain: contact) {
+            } else if let cling = clingSpot(cursor: global) {
                 // Dropped near a window edge: hold on to it for a good while.
-                body.startClinging(spot, at: contact)
+                body.startClinging(cling.spot, at: cling.contact)
                 brain.interrupt(with: .cling, duration: .random(in: brain.config.durations[.cling] ?? 1800...2400))
                 beginBehavior(.cling)
             } else if let spot = edgePeekSpot() {

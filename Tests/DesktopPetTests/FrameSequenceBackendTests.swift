@@ -106,6 +106,21 @@ final class FrameSequenceBackendTests: XCTestCase {
         }
     }
 
+    /// Decoding an animation takes about a tenth of a second. Prepared, starting it takes no time at all.
+    func testPreparedArtStartsWithoutHoldingUpTheMainThread() throws {
+        let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/SheepPack"))
+        let art: [Art] = [.bridge("enter:watch"), .state(.watch)]
+        let asked = Date()
+        XCTAssertFalse(backend.prepare(art))
+        XCTAssertLessThan(Date().timeIntervalSince(asked), 0.01)
+        while !backend.prepare(art), Date().timeIntervalSince(asked) < 10 { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        XCTAssertTrue(backend.prepare(art))
+        let start = Date()
+        backend.play(.watch)
+        print("MEASURE watch: loaded in \(Int(start.timeIntervalSince(asked) * 1000)) ms, started in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 0.02)
+    }
+
     func testPackWithNoDecodableIdleFramesIsRejected() throws {
         let pack = try temporaryPack(fps: 5)
         defer { try? FileManager.default.removeItem(at: pack) }

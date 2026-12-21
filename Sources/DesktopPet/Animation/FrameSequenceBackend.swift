@@ -181,7 +181,7 @@ final class FrameSequenceBackend: AnimationBackend {
         node.addChild(sprite)
         node.addChild(shadow)                // drawn underneath (z -1)
         play(.idle)
-        warm(Self.keptReady.compactMap { animations[$0]?.frames })
+        prepare(Self.keptReady.map(Art.state))
     }
 
     /// The folder's textures in playing order, decoding them now if they aren't in memory.
@@ -199,19 +199,38 @@ final class FrameSequenceBackend: AnimationBackend {
         }
     }
 
-    /// Decodes folders in the background so their first play doesn't wait on it.
-    private func warm(_ folders: [FrameFolder]) {
-        DispatchQueue.global(qos: .utility).async {
-            for folder in folders {
+    /// Decodes what isn't in memory in the background, so playing it doesn't hold up the main thread.
+    @discardableResult
+    func prepare(_ art: [Art]) -> Bool {
+        let missing = art.compactMap(folder(of:)).filter { $0.textures == nil }
+        for folder in missing where loading.insert(folder.name).inserted {
+            loader.async {
                 let decoded = folder.decode()
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, folder.textures == nil else { return }
+                    guard let self else { return }
+                    self.loading.remove(folder.name)
+                    guard folder.textures == nil else { return }
                     _ = folder.install(decoded)
                     self.noteUse(folder)
                 }
             }
         }
+        return missing.isEmpty
     }
+
+    private func folder(of art: Art) -> FrameFolder? {
+        switch art {
+        case .state(let state): return entry(for: state)?.frames
+        case .bridge(let name): return bridgeAnims[name]?.frames
+        }
+    }
+
+    private func entry(for state: AnimState) -> Entry? {
+        animations[state] ?? animations[state.base] ?? animations[.idle]
+    }
+
+    private let loader = DispatchQueue(label: "local.desktoppet.frames", qos: .userInitiated)
+    private var loading: Set<String> = []
 
     private static func anchor(_ spec: AnimationSpec) -> CGPoint {
         spec.anchor.count == 2 ? CGPoint(x: spec.anchor[0], y: spec.anchor[1]) : CGPoint(x: 0.5, y: 0.5)
@@ -247,7 +266,7 @@ final class FrameSequenceBackend: AnimationBackend {
     }
 
     private func start(_ state: AnimState, once: Bool, completion: (() -> Void)?) -> TimeInterval? {
-        guard let entry = animations[state] ?? animations[state.base] ?? animations[.idle] else { return nil }
+        guard let entry = entry(for: state) else { return nil }
         // Swapping bowl versions of the same loop carries on from the same frame instead of restarting.
         var phase = 0
         if !once, let cur = loopState, cur != state, cur.base == state.base, loopCycle > 0,

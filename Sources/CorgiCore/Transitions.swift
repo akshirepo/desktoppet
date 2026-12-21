@@ -49,6 +49,15 @@ public enum TransitionStep: Equatable {
         case .finish(let s), .hold(let s, _), .once(let s), .bridge(_, let s): return s
         }
     }
+
+    /// What has to be loaded to play it. Nil for finishing the loop that's already playing.
+    public var art: Art? {
+        switch self {
+        case .finish: return nil
+        case .hold(let s, _), .once(let s): return .state(s)
+        case .bridge(let name, _): return .bridge(name)
+        }
+    }
 }
 
 /// Plans the in-between poses from one looping animation to another.

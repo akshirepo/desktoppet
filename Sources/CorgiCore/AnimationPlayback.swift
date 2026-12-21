@@ -1,5 +1,11 @@
 import Foundation
 
+/// A piece of a pet's art: a pose's own loop, or a named bridge between poses.
+public enum Art: Hashable {
+    case state(AnimState)
+    case bridge(String)
+}
+
 /// Animation operations used by the presentation policy, independent of the rendering framework.
 public protocol AnimationPlaybackBackend: AnyObject {
     func play(_ state: AnimState)
@@ -13,9 +19,14 @@ public protocol AnimationPlaybackBackend: AnyObject {
     /// Plays a named bridge animation once (see `Bridge`). Returns nil when the pack doesn't have it.
     @discardableResult
     func playBridge(_ name: String, completion: @escaping () -> Void) -> TimeInterval?
+    /// Starts loading `art` in the background, in this order, and says whether all of it can play right away.
+    @discardableResult
+    func prepare(_ art: [Art]) -> Bool
 }
 
 extension AnimationPlaybackBackend {
+    @discardableResult
+    public func prepare(_ art: [Art]) -> Bool { true }
     public func playOnce(_ state: AnimState, completion: @escaping () -> Void) -> TimeInterval? { nil }
     public func timeToCycleBoundary(parts: Int) -> TimeInterval? { nil }
     public func playBridge(_ name: String, completion: @escaping () -> Void) -> TimeInterval? { nil }
@@ -37,7 +48,13 @@ public final class AnimationPlayback {
         var token: UInt64
         var remaining: TimeInterval
         var current: TransitionStep?
+        /// The next step's art isn't loaded yet: what's on screen keeps playing until it is.
+        var isWaiting = false
+        var waited: TimeInterval = 0
     }
+
+    /// Past this it plays anyway and takes the hitch.
+    static let longestWait: TimeInterval = 1
 
     private let backend: any AnimationPlaybackBackend
     private var reaction: Reaction?
@@ -109,6 +126,7 @@ public final class AnimationPlayback {
         }
         if var t = transition {
             t.remaining -= dt
+            if t.isWaiting { t.waited += dt }
             transition = t
             if t.remaining <= 0 { nextStep(token: t.token) }
         }
@@ -132,7 +150,7 @@ public final class AnimationPlayback {
     public func holdsGroundedMotion(in mode: BodyMode) -> Bool {
         guard mode == .grounded || mode == .roaming else { return false }
         if mode == .grounded && reaction?.mode == .grounded { return true }
-        switch transition?.current {
+        switch transition.flatMap({ $0.isWaiting ? $0.steps.first ?? $0.current : $0.current }) {
         case .once?, .bridge?: return true
         default: return false
         }
@@ -151,7 +169,9 @@ public final class AnimationPlayback {
         }
         let steps = Self.routes(mode) ? currentState.map { graph.plan(from: $0, to: state) } ?? [] : []
         trace?("\(currentState?.rawValue ?? "nil") -> \(state.rawValue) mode=\(mode) steps=\(steps)")
-        guard !steps.isEmpty else {
+        // Load everything on the way there now, so each step is ready by its turn.
+        let ready = !Self.routes(mode) || backend.prepare(steps.compactMap(\.art) + [.state(state)])
+        guard !steps.isEmpty || !ready else {
             currentState = state
             backend.play(state)
             return
@@ -162,6 +182,14 @@ public final class AnimationPlayback {
 
     private func nextStep(token: UInt64) {
         guard var t = transition, t.token == token else { return }
+        if t.waited < Self.longestWait, let art = t.steps.first.map(\.art) ?? .state(t.target), !backend.prepare([art]) {
+            t.isWaiting = true
+            t.remaining = 0
+            transition = t
+            return
+        }
+        t.isWaiting = false
+        t.waited = 0
         nextID &+= 1
         t.token = nextID
         guard !t.steps.isEmpty else {

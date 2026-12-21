@@ -31,7 +31,7 @@ final class CallDetectorTests: XCTestCase {
         _ = CallDetector.isMicrophoneInUse()       // the first time connects to the audio server
         let start = Date()
         let inUse = CallDetector.isMicrophoneInUse()
-        print("CALLS microphone in use: \(inUse), asking took \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        print("MEASURE microphone in use: \(inUse), asking took \(Int(Date().timeIntervalSince(start) * 1000)) ms")
         XCTAssertLessThan(Date().timeIntervalSince(start), 1)
     }
 }
