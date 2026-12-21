@@ -50,6 +50,19 @@ final class PetMindTests: XCTestCase {
         XCTAssertFalse(run(m, 14 * 60).contains(.begin(.askCare)))
     }
 
+    /// It picks something new and in the same moment decides to come over: only the visit starts.
+    func testAVisitReplacesWhatWasPickedInTheSameMoment() {
+        for _ in 0..<20 {
+            let m = mind { $0.hunger = 10 }
+            senses.mode = .grounded
+            clock.advance(2)
+            m.brain.interrupt(with: .idle, duration: 1)
+            XCTAssertEqual(m.update(dt: 2, senses), [.begin(.askCare)])
+            XCTAssertFalse(m.began(.askCare))
+            XCTAssertEqual(m.askingFor, .hunger)
+        }
+    }
+
     func testAnsweringGivesTheNeedAndIsNotIgnoring() {
         let m = mind { $0.thirst = 10 }
         run(m, 3)

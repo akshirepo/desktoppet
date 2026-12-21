@@ -162,7 +162,15 @@ public final class PetMind {
         if !s.midMove, let next = brain.update(dt: dt, context(s)) { events.append(.begin(next)) }
         events += ask(dt: dt, s, now)
         events += remark(s, now)
-        return events
+        return Self.lastBegin(events)
+    }
+
+    /// Something picked and then replaced in the same moment never happened. Starting it would look like the visit
+    /// that replaced it had been ignored.
+    private static func lastBegin(_ events: [Event]) -> [Event] {
+        func begins(_ e: Event) -> Bool { if case .begin = e { return true } else { return false } }
+        guard let last = events.lastIndex(where: begins) else { return events }
+        return events.indices.filter { $0 == last || !begins(events[$0]) }.map { events[$0] }
     }
 
     /// Noticing that you were gone needs no lock or sleep notice: it's simply been long since you touched anything.
