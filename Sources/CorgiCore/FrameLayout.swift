@@ -37,6 +37,8 @@ public struct FrameBudget<Key: Hashable> {
     public let limit: Int
     /// Never dropped (the poses needed at once: standing, walking, falling).
     public var pinned: Set<Key> = []
+    /// Asked for together and about to play: loading one of them mustn't drop another.
+    public var wanted: Set<Key> = []
     private var sizes: [Key: Int] = [:]
     /// Least recently used first.
     private var order: [Key] = []
@@ -54,7 +56,7 @@ public struct FrameBudget<Key: Hashable> {
         order.append(key)
         var dropped: [Key] = []
         var total = self.total
-        for candidate in order where total > limit && candidate != key && !pinned.contains(candidate) {
+        for candidate in order where total > limit && candidate != key && !pinned.contains(candidate) && !wanted.contains(candidate) {
             total -= sizes[candidate] ?? 0
             dropped.append(candidate)
         }

@@ -202,11 +202,12 @@ final class FrameSequenceBackend: AnimationBackend {
     /// Decodes what isn't in memory in the background, so playing it doesn't hold up the main thread.
     @discardableResult
     func prepare(_ art: [Art]) -> Bool {
-        let missing = art.compactMap(folder(of:)).filter { $0.textures == nil }
+        let folders = art.compactMap(folder(of:)), missing = folders.filter { $0.textures == nil }
+        if !missing.isEmpty { budget.wanted = Set(folders.map(\.name)) }
         for folder in missing where loading.insert(folder.name).inserted {
-            loader.async {
+            loader.async { [weak self] in
                 let decoded = folder.decode()
-                DispatchQueue.main.async { [weak self] in
+                DispatchQueue.main.async {
                     guard let self else { return }
                     self.loading.remove(folder.name)
                     guard folder.textures == nil else { return }

@@ -63,4 +63,16 @@ final class FrameLayoutTests: XCTestCase {
         XCTAssertEqual(budget.use("watch", bytes: 500), ["walk"])   // over the limit alone, still kept
         XCTAssertEqual(budget.keys, ["idle", "watch"])
     }
+
+    func testBudgetKeepsWhatWasAskedForTogether() {
+        var budget = FrameBudget<String>(limit: 100)
+        budget.pinned = ["idle"]
+        _ = budget.use("idle", bytes: 50)
+        _ = budget.use("dangle", bytes: 10)
+        budget.wanted = ["enter", "peek"]
+        XCTAssertEqual(budget.use("enter", bytes: 35), [])
+        XCTAssertEqual(budget.use("peek", bytes: 35), ["dangle"])
+        budget.wanted = []
+        XCTAssertEqual(budget.use("walk", bytes: 10), ["enter"])
+    }
 }

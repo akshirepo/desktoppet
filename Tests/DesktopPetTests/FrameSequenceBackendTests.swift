@@ -121,6 +121,20 @@ final class FrameSequenceBackendTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 0.02)
     }
 
+    /// Hiding behind a screen edge takes the two biggest folders at once. They used to push each other out.
+    func testEverythingAskedForTogetherStaysLoaded() throws {
+        for pack in ["CorgiPack", "SheepPack"] {
+            let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/" + pack))
+            for edge in ["peekEdge", "holdEdge"] {
+                let art: [Art] = [.bridge("enter:" + edge), .state(try XCTUnwrap(AnimState(rawValue: edge)))]
+                let end = Date().addingTimeInterval(10)
+                while !backend.prepare(art), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.5))       // whatever else was loading is in by now
+                XCTAssertTrue(backend.prepare(art), "\(pack) \(edge)")
+            }
+        }
+    }
+
     func testPackWithNoDecodableIdleFramesIsRejected() throws {
         let pack = try temporaryPack(fps: 5)
         defer { try? FileManager.default.removeItem(at: pack) }
