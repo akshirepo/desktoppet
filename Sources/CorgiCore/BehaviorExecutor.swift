@@ -17,6 +17,13 @@ public final class BehaviorExecutor {
     /// (about 113pt at the default scale) so a waiting corgi never sits under the cursor and takes its clicks.
     public var followDistance: CGFloat = 120
     public var catchRadius: CGFloat = 30
+    /// A visit goes after the cursor again only when it's farther off than this, and has stopped.
+    public var visitReach: CGFloat = 420
+    /// The cursor counts as stopped after this many steps without moving (half a second at 30 fps).
+    private static let stoppedSteps = 15
+    private var isVisiting = false
+    private var stillSteps = 0
+    private var lastCursor: CGPoint?
     private enum BallPhase { case chasing, carrying, dropping }
     private var ballPhase: BallPhase = .chasing
     private var rng: any RandomNumberGenerator
@@ -54,6 +61,8 @@ public final class BehaviorExecutor {
         homeLeapDirection = nil
         carryingBall = false
         ballPhase = .chasing
+        isVisiting = false
+        stillSteps = 0
         // Done floating about: it comes down gently, it isn't being dropped.
         if body.mode == .roaming && b != .chaseMe && b != .ballChase && b != .askCare { body.stopRoaming(gently: true) }
         body.stop()
@@ -112,8 +121,12 @@ public final class BehaviorExecutor {
     }
 
     public func step(_ b: Behavior, body: Body, world: World, cursor: CGPoint) -> Bool {
-        if b == .chaseMe || b == .askCare {
-            stepChaseMe(body: body, world: world, cursor: cursor)
+        if b == .chaseMe {
+            follow(cursor, body: body, world: world)
+            return false
+        }
+        if b == .askCare {
+            stepVisit(body: body, world: world, cursor: cursor)
             return false
         }
         if b == .ballChase { return stepBallChase(body: body, world: world) }
@@ -325,9 +338,26 @@ public final class BehaviorExecutor {
         return false
     }
 
+    /// Comes over to the cursor and waits there for an answer. You're working, so it doesn't run after every move of
+    /// the mouse: it comes along only once the cursor has gone far away and stopped there.
+    private func stepVisit(body: Body, world: World, cursor: CGPoint) {
+        stillSteps = cursor == lastCursor ? stillSteps + 1 : 0
+        lastCursor = cursor
+        if isVisiting {
+            body.hover()
+            body.face(right: cursor.x >= body.position.x)
+            let far = hypot(cursor.x - body.position.x, cursor.y - body.position.y) > visitReach
+            if far && stillSteps >= Self.stoppedSteps { isVisiting = false }
+        } else {
+            isVisiting = follow(cursor, body: body, world: world)
+        }
+    }
+
     /// Runs after the cursor (clamped to the screens) and waits facing it once within `followDistance`.
-    private func stepChaseMe(body: Body, world: World, cursor: CGPoint) {
-        guard body.mode == .roaming else { return }
+    /// True while it's there.
+    @discardableResult
+    private func follow(_ cursor: CGPoint, body: Body, world: World) -> Bool {
+        guard body.mode == .roaming else { return false }
         let area = world.roamingScreens(headroom: body.config.roamHeadroom)
         let goal = nearestPoint(to: cursor, in: area)
         // Cursor on a display above or below: go through the corridor between them.
@@ -335,9 +365,10 @@ public final class BehaviorExecutor {
         if target == goal && hypot(target.x - body.position.x, target.y - body.position.y) < followDistance {
             body.hover()
             body.face(right: cursor.x >= body.position.x)
-        } else {
-            body.roam(toward: target, speed: body.config.runSpeed)
+            return true
         }
+        body.roam(toward: target, speed: body.config.runSpeed)
+        return false
     }
 
     /// Chase the ball (mouth 30pt above the feet), carry it above home, then drop to the floor.

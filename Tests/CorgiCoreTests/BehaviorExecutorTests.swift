@@ -206,4 +206,35 @@ final class BehaviorExecutorTests: XCTestCase {
         ex.begin(.idle, body: body, world: world, cursor: .zero)
         XCTAssertEqual(body.mode, .airborne)
     }
+
+    /// It used to flip between running and begging with every move of the mouse.
+    func testAVisitWaitsWhereItArrivedWhileYouWork() {
+        let ex = BehaviorExecutor(rng: SeededRandom(seed: 1))
+        let body = groundedBody(x: 300)
+        let start = CGPoint(x: 700, y: 400)
+        ex.begin(.askCare, body: body, world: world, cursor: start)
+        for _ in 0..<300 {
+            _ = ex.step(.askCare, body: body, world: world, cursor: start)
+            body.step(dt: 1.0 / 60, world: world)
+        }
+        XCTAssertFalse(body.isMoving)
+        let spot = body.position
+        var moved = 0
+        for i in 0..<600 {
+            let cursor = CGPoint(x: 700 + 250 * sin(Double(i) / 9), y: 400 + 80 * cos(Double(i) / 7))
+            _ = ex.step(.askCare, body: body, world: world, cursor: cursor)
+            body.step(dt: 1.0 / 60, world: world)
+            if body.isMoving { moved += 1 }
+        }
+        XCTAssertEqual(moved, 0)
+        XCTAssertEqual(body.position, spot)
+
+        // You've moved on to the other side of the screen: it comes along once you stop there.
+        let far = CGPoint(x: 60, y: 600)
+        for _ in 0..<600 {
+            _ = ex.step(.askCare, body: body, world: world, cursor: far)
+            body.step(dt: 1.0 / 60, world: world)
+        }
+        XCTAssertLessThan(hypot(body.position.x - far.x, body.position.y - far.y), 200)
+    }
 }
