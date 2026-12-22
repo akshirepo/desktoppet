@@ -53,9 +53,9 @@ final class FilmTests: XCTestCase {
             }),
             ("fly", { set in
                 set.body.startRoaming()
-                set.fly(to: CGPoint(x: 560, y: 260), 3)
-                set.fly(to: CGPoint(x: 180, y: 140), 3)
-                set.fly(to: CGPoint(x: 180, y: 140), 2)
+                set.fly(to: CGPoint(x: 560, y: 170), 3)
+                set.fly(to: CGPoint(x: 180, y: 90), 3)
+                set.fly(to: CGPoint(x: 180, y: 90), 2)
             }),
             ("hand", { set in
                 set.pose(.idle, 1)
@@ -112,8 +112,9 @@ private final class Stage {
     }
 
     func fly(to p: CGPoint, _ seconds: Double) {
-        run(seconds) { [body, playback] _ in
-            if playback.holdsGroundedMotion(in: body.mode) { body.hover() } else { body.roam(toward: p, speed: 240) }
+        run(seconds, for: .chaseCursor) { [body, playback] _ in
+            let there = hypot(p.x - body.position.x, p.y - body.position.y) < 2 + body.glide
+            if there || playback.holdsGroundedMotion(in: body.mode) { body.hover() } else { body.roam(toward: p, speed: 240) }
             return body.velocity == .zero ? .idle : .roam
         }
     }
@@ -125,14 +126,14 @@ private final class Stage {
         }
     }
 
-    private func run(_ seconds: Double, _ step: (Double) -> AnimState) {
+    private func run(_ seconds: Double, for purpose: Behavior? = nil, _ step: (Double) -> AnimState) {
         for i in 0..<Int(seconds / Self.dt) {
             // Loading happens in the background, as in the app.
             RunLoop.main.run(until: Date().addingTimeInterval(0.002))
             playback.advance(dt: Self.dt, mode: body.mode)
             let state = step(Double(i) * Self.dt)
             if body.step(dt: Self.dt, world: world) == .landed { playback.requestReaction(.land, mode: body.mode) }
-            playback.update(state, mode: body.mode)
+            playback.update(state, mode: body.mode, for: purpose)
             backend.setFacing(right: body.facingRight, animated: body.mode == .grounded || body.mode == .roaming, dt: Self.dt)
             backend.setShadow(drop: max(0, body.position.y - floor))
             if playback.transitionTarget == nil {
