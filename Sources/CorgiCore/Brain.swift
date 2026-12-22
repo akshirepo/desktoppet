@@ -26,7 +26,7 @@ public enum Behavior: String, CaseIterable {
     public static let hobbies: Set<Behavior> = [.read, .music, .watchTV, .playBallHome]
 
     /// Over in a moment. A hobby it was in the middle of goes on afterwards.
-    public static let interludes: Set<Behavior> = [.arrive, .beg, .greet]
+    public static let interludes: Set<Behavior> = [.arrive, .beg, .greet, .askCare]
 
     /// How hard the behavior works it, for the extra hunger, thirst and energy it costs.
     public var exertion: Exertion {
@@ -190,7 +190,8 @@ public final class Brain {
             }
         }
         guard remaining <= 0 else { return nil }
-        if Behavior.interludes.contains(current), let back = unfinished {
+        // Too tired for it by now, it goes to bed instead.
+        if Behavior.interludes.contains(current), let back = unfinished, ctx.needs.energy >= config.bedtimeEnergy {
             interrupt(with: back.hobby, duration: max(back.left, config.shortestReturn))
             return current
         }

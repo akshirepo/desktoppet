@@ -97,6 +97,16 @@ final class BrainTests: XCTestCase {
         XCTAssertEqual(b.remaining, b.config.shortestReturn)
     }
 
+    func testTooTiredToGoBackToItsHobby() {
+        let b = brain()
+        b.interrupt(with: .watchTV, duration: 400)
+        b.interrupt(with: .beg, duration: 5)
+        XCTAssertEqual(b.update(dt: 5, ctx(energy: 20)), .yawn)
+        b.interrupt(with: .watchTV, duration: 400)
+        b.interrupt(with: .askCare, duration: 30)
+        XCTAssertEqual(b.update(dt: 30, ctx()), .watchTV)
+    }
+
     func testAMealIsNotSomethingShort() {
         let b = brain()
         b.interrupt(with: .watchTV, duration: 200)
