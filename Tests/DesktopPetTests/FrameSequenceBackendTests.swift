@@ -159,11 +159,19 @@ final class FrameSequenceBackendTests: XCTestCase {
         XCTAssertGreaterThan(backend.spriteNode.xScale, 0)
     }
 
+    func testBothPetsGetUpFromHoldingTheBallToKickIt() throws {
+        for pack in ["CorgiPack", "SheepPack"] {
+            let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/" + pack))
+            let graph = TransitionGraph(postures: backend.postures, bridges: backend.bridgeNames, direct: backend.directPairs)
+            XCTAssertEqual(graph.plan(from: .holdBall, to: .kick), [.bridge("pair:holdBall>kick", endsAt: .kick)], pack)
+        }
+    }
+
     /// The ball the app throws is on screen until the one in the catch is, and never both.
     func testTheCaughtBallIsTakenOverByTheDrawnOne() throws {
         let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/SheepPack"))
         let driver = Ticker(backend: backend)
-        XCTAssertNotNil(backend.ball?.held)
+        XCTAssertNotNil(backend.ball)
         backend.play(.roam)
         XCTAssertFalse(backend.drawsBall)
         XCTAssertNotNil(backend.playBridge(Bridge.pair(.roam, .holdBall)) {})

@@ -92,7 +92,7 @@ extension PetController {
            face != .happy || body.mode == .roaming || !body.isMoving { state = face }
         // Coming down after floating by the cursor is something it does, not a fall: no flailing. A ball it caught
         // stays in its arms all the way.
-        if body.isFloatingDown { state = ignoredFloat ? .roam : executor.carryingBall ? .holdBall : .happy }
+        if body.isFloatingDown { state = executor.carryingBall ? .holdBall : ignoredFloat ? .roam : .happy }
         if body.mode == .grounded && brain.current == .beg && needs.state.thirst < needs.state.hunger { state = .thirsty }
         // The last two seconds of a drink are the happy "ahh".
         if (state == .eat && brain.current == .eat) || (state == .drink && brain.remaining >= Self.refreshedSeconds) {

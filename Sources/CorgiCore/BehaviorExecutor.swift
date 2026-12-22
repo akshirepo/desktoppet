@@ -17,6 +17,8 @@ public final class BehaviorExecutor {
     /// (about 113pt at the default scale) so a waiting corgi never sits under the cursor and takes its clicks.
     public var followDistance: CGFloat = 120
     public var catchRadius: CGFloat = 30
+    /// The ball has only just left your hand and can't be caught yet.
+    public var ballJustThrown = false
     /// A visit goes after the cursor again only when it's farther off than this, and has stopped.
     public var visitReach: CGFloat = 420
     /// The cursor counts as stopped after this many steps without moving (half a second at 30 fps).
@@ -381,7 +383,7 @@ public final class BehaviorExecutor {
             guard body.mode == .roaming else { return false }
             guard let ball = ballPosition else { return true }
             let mouth = CGPoint(x: body.position.x, y: body.position.y + 30)
-            if hypot(ball.x - mouth.x, ball.y - mouth.y) <= catchRadius {
+            if !ballJustThrown && hypot(ball.x - mouth.x, ball.y - mouth.y) <= catchRadius {
                 ballPhase = .carrying
                 carryingBall = true
                 onBallCaught?()

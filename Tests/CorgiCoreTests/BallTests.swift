@@ -141,6 +141,26 @@ final class RoamSteeringTests: XCTestCase {
         XCTAssertEqual(body.position.x, 1360, accuracy: 15)
     }
 
+    /// It's thrown from right by its nose. It has to fly a bit before it counts as a catch.
+    func testABallJustThrownIsChasedFirst() {
+        for seed in 0..<40 {
+            let ex = BehaviorExecutor(rng: SeededRandom(seed: 1))
+            var caught: TimeInterval?
+            let ball = Ball(start: CGPoint(x: 700, y: 260), screens: [screen0], toss: CGVector(dx: 150, dy: 420),
+                            rng: SeededRandom(seed: UInt64(seed)))
+            ex.onBallCaught = { caught = ball.age }
+            let body = Body(position: CGPoint(x: 700, y: 200))
+            ex.begin(.ballChase, body: body, world: world, cursor: .zero)
+            while caught == nil && !ball.popped {
+                ball.step(dt: dt)
+                ex.ballPosition = ball.position
+                ex.ballJustThrown = ball.justThrown
+                _ = tick(ex, .ballChase, body, cursor: .zero)
+            }
+            XCTAssertGreaterThanOrEqual(caught ?? 0, 0.9, "seed \(seed)")
+        }
+    }
+
     func testBallChaseEndsWhenBallIsGone() {
         let ex = BehaviorExecutor(rng: SeededRandom(seed: 1))
         let body = Body(position: CGPoint(x: 700, y: 300))

@@ -123,6 +123,7 @@ final class FrameSequenceBackend: AnimationBackend {
             let texture = SKTexture(image: picture)
             texture.filteringMode = .nearest
             let held = spec.held.map { CGPoint(x: canvas.minX + $0[0] * packScale, y: canvas.maxY - $0[1] * packScale) }
+                ?? CGPoint(x: 26, y: 30)
             return BallArt(texture: texture, size: CGSize(width: CGFloat(pixels.pixelsWide) * packScale,
                                                           height: CGFloat(pixels.pixelsHigh) * packScale), held: held)
         }
@@ -342,10 +343,10 @@ final class FrameSequenceBackend: AnimationBackend {
         Effects.drift(sprite, on: node)
     }
 
-    /// The hooves are there a little way into the catch. Any pose but the one it flies in has it from the start.
+    /// The hooves are there a little way into the catch.
     var drawsBall: Bool {
-        if let pose { return pose != .roam }
-        guard let clip = bridges[Bridge.pair(.roam, .holdBall)], player.take?.art === clip else { return true }
+        if let pose { return pose == .holdBall || pose == .kick }
+        guard let clip = bridges[Bridge.pair(.roam, .holdBall)], player.take?.art === clip else { return false }
         return lapTime >= caught
     }
 

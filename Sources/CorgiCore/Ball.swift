@@ -14,12 +14,14 @@ public final class Ball {
     /// How far it has turned, in radians: it rolls the way it goes.
     public private(set) var angle: CGFloat = 0
     public private(set) var area: [CGRect]
-    private var velocity: CGVector = .zero
+    private var velocity: CGVector
     private var untilNewWaypoint: TimeInterval = 0
     private var rng: any RandomNumberGenerator
 
-    public init(start: CGPoint, screens: [CGRect], rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
+    /// `toss` is how fast it leaves your hand.
+    public init(start: CGPoint, screens: [CGRect], toss: CGVector = .zero, rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
         self.rng = rng
+        velocity = toss
         area = Ball.area(for: screens)
         position = nearestPoint(to: start, in: area)
         waypoint = position
@@ -35,6 +37,9 @@ public final class Ball {
         return zip(areas, feetAreas).map { $0.intersection($1.offsetBy(dx: 0, dy: 30)) }
             .filter { !$0.isNull }
     }
+
+    /// Still on its way up. It starts right by the pet's nose, so before this it isn't caught.
+    public var justThrown: Bool { age < 0.9 }
 
     public var popped: Bool { age >= lifetime }
 

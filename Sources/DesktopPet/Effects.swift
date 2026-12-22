@@ -52,6 +52,9 @@ enum Effects {
         let k = min(1, CGFloat(dt) * 12), x = facingRight ? held.x : -held.x
         ball.position.x += (x - ball.position.x) * k
         ball.position.y += (held.y - ball.position.y) * k
+        // The drawn one has its stripe the right way up, so it rolls on to that.
+        ball.xScale = facingRight ? 1 : -1
+        ball.zRotation -= ball.zRotation.remainder(dividingBy: 2 * .pi) * k
         return false
     }
 

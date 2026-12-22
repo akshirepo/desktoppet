@@ -11,15 +11,16 @@ extension PetController {
 
     func spawnBall() {
         endBall()
-        let b = Ball(start: CGPoint(x: body.position.x, y: body.position.y + 60), screens: world.screens)
+        let b = Ball(start: CGPoint(x: body.position.x, y: body.position.y + 60), screens: world.screens,
+                     toss: CGVector(dx: body.facingRight ? 150 : -150, dy: 420))
         b.setArea(ballArea)
         ball = b
         sounds.play(.ballBounce)
         let node = Effects.makeBall(backend.ball)
         ballNode = node
-        node.setScale(drawScale)
         overlays.place(node, global: b.position)
         executor.ballPosition = b.position
+        executor.ballJustThrown = true
         mind.boredom.playedAlone()
     }
 
@@ -29,10 +30,15 @@ extension PetController {
         needs.play()
         sounds.play(.ballCatch)
         Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 3)
+        if let node = ballNode, let at = ball?.position {
+            node.removeFromParent()
+            node.position = CGPoint(x: (at.x - body.position.x) / drawScale, y: (at.y - body.position.y) / drawScale)
+            node.setScale(1)     // it's drawn at the pet's scale now
+            node.zPosition = 20
+            backend.node.addChild(node)
+        }
         ball = nil
         executor.ballPosition = nil
-        ballNode?.zPosition = 20
-        ballNode?.move(toParent: backend.node)
     }
 
     /// The ball goes on to its hooves until the drawn one is there.
@@ -57,7 +63,12 @@ extension PetController {
             return
         }
         executor.ballPosition = b.position
+        if executor.ballJustThrown && !b.justThrown {
+            executor.ballJustThrown = false
+            backend.prepare([.bridge(Bridge.pair(.roam, .holdBall)), .state(.holdBall)])   // here it comes
+        }
         if let node = ballNode {
+            node.setScale(drawScale)
             overlays.place(node, global: b.position)
             node.zRotation = b.angle
         }

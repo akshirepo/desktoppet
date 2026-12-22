@@ -46,7 +46,7 @@ struct BallArt {
     let texture: SKTexture
     let size: CGSize
     /// Where the catch puts it, facing right and relative to the feet.
-    let held: CGPoint?
+    let held: CGPoint
 }
 
 extension AnimationBackend {
