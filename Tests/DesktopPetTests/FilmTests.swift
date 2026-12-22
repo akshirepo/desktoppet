@@ -76,6 +76,8 @@ private final class Stage {
     let camera: Camera
     private let world: World
     private let playback: AnimationPlayback
+    /// Where its feet stand: a little above the bottom of the screen, by the room under them in the pictures.
+    private let floor: CGFloat
     private final class NoWindows: WindowListProvider { func visibleWindows() -> [WindowInfo] { [] } }
     private static let dt = 1.0 / 60
 
@@ -92,6 +94,7 @@ private final class Stage {
         body = Body(position: CGPoint(x: 300, y: 0), config: config)
         camera = try Camera(node: backend.node, folder: folder)
         while body.mode != .grounded { body.step(dt: Self.dt, world: world) }
+        floor = body.position.y
     }
 
     func pose(_ state: AnimState, _ seconds: Double) {
@@ -131,7 +134,7 @@ private final class Stage {
             if body.step(dt: Self.dt, world: world) == .landed { playback.requestReaction(.land, mode: body.mode) }
             playback.update(state, mode: body.mode)
             backend.setFacing(right: body.facingRight, animated: body.mode == .grounded || body.mode == .roaming, dt: Self.dt)
-            backend.setShadow(drop: max(0, body.position.y))
+            backend.setShadow(drop: max(0, body.position.y - floor))
             if playback.transitionTarget == nil {
                 switch playback.currentState {
                 case .walk: backend.pace = min(1.5, max(0.5, abs(body.groundSpeed) / 70))
@@ -140,7 +143,7 @@ private final class Stage {
                 }
             }
             backend.advance(dt: Self.dt, body: body)
-            backend.node.position = CGPoint(x: body.position.x, y: body.position.y + 24)
+            backend.node.position = CGPoint(x: body.position.x, y: body.position.y - floor + 24)
             if i % 2 == 0 { camera.shoot() }
         }
     }
