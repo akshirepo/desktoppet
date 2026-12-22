@@ -49,6 +49,20 @@ final class BehaviorExecutorTests: XCTestCase {
         XCTAssertTrue(body.facingRight)
     }
 
+    func testChaseWatchesALittleMovementAndFollowsARealOne() {
+        let ex = BehaviorExecutor(rng: SeededRandom(seed: 1))
+        let body = groundedBody(x: 100)
+        ex.begin(.chaseCursor, body: body, world: world, cursor: CGPoint(x: 400, y: 400))
+        _ = run(ex, .chaseCursor, body, cursor: CGPoint(x: 400, y: 400), seconds: 3)
+        let caught = body.position.x
+        for x in [450.0, 340, 460, 330] {
+            _ = run(ex, .chaseCursor, body, cursor: CGPoint(x: x, y: 400), seconds: 0.5)
+            XCTAssertEqual(body.position.x, caught, "it got up for a cursor at \(x)")
+        }
+        _ = run(ex, .chaseCursor, body, cursor: CGPoint(x: 540, y: 400), seconds: 3)
+        XCTAssertEqual(body.position.x, 540, accuracy: 31)
+    }
+
     func testChaseWithCursorOffSegmentJustFacesIt() {
         let ex = BehaviorExecutor(rng: SeededRandom(seed: 1))
         let body = groundedBody(x: 800, y: 300)       // on window 1 (600...1000)

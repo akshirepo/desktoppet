@@ -156,7 +156,7 @@ public func animState(for behavior: Behavior, mode: BodyMode, isMoving: Bool,
         }
     }
     switch behavior {
-    case .sit, .chaseCursor: return .sit
+    case .sit: return .sit
     case .sleep, .idleSleep: return .sleep
     case .beg: return .beg
     case .eat: return .eat

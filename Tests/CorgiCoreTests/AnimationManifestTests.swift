@@ -42,7 +42,7 @@ final class AnimationManifestTests: XCTestCase {
         XCTAssertEqual(animState(for: .walk, mode: .grounded, isMoving: true), .walk)
         XCTAssertEqual(animState(for: .zoomies, mode: .grounded, isMoving: true), .run)
         XCTAssertEqual(animState(for: .chaseCursor, mode: .grounded, isMoving: true), .run)
-        XCTAssertEqual(animState(for: .chaseCursor, mode: .grounded, isMoving: false), .sit)
+        XCTAssertEqual(animState(for: .chaseCursor, mode: .grounded, isMoving: false), .idle)
         XCTAssertEqual(animState(for: .fetch, mode: .grounded, isMoving: true), .run)
         XCTAssertEqual(animState(for: .fetch, mode: .grounded, isMoving: false), .fetch)
         XCTAssertEqual(animState(for: .sleep, mode: .grounded, isMoving: false), .sleep)

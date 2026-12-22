@@ -27,6 +27,10 @@ public final class BehaviorExecutor {
     public private(set) var isVisiting = false
     private var stillSteps = 0
     private var lastCursor: CGPoint?
+    /// `chaseCursor` runs up to this close, then stands and watches. It sets off again once the cursor is well away
+    /// and it has caught its breath, so a cursor that moves a little doesn't have it up and down.
+    private static let caughtDistance: CGFloat = 30, chaseAgainDistance: CGFloat = 140, breatherSteps = 20
+    private var breather: Int?
     private enum BallPhase { case chasing, carrying, dropping }
     private var ballPhase: BallPhase = .chasing
     private var rng: any RandomNumberGenerator
@@ -66,6 +70,7 @@ public final class BehaviorExecutor {
         ballPhase = .chasing
         isVisiting = false
         stillSteps = 0
+        breather = nil
         // Done floating about: it comes down gently, it isn't being dropped.
         if body.mode == .roaming && b != .chaseMe && b != .ballChase && b != .askCare { body.stopRoaming(gently: true) }
         body.stop()
@@ -190,16 +195,27 @@ public final class BehaviorExecutor {
             if let l = leash, (body.position.x - l.center) * zoomDirection > l.radius { zoomDirection = -zoomDirection }
             body.walk(direction: zoomDirection, speed: body.config.runSpeed * 1.2)
         case .chaseCursor:
+            let dx = cursor.x - body.position.x
+            if let rested = breather {
+                breather = rested + 1
+                let away = abs(dx) > Self.chaseAgainDistance || world.display(at: cursor) != world.display(at: body.position)
+                guard away, rested >= Self.breatherSteps else {
+                    body.stop()
+                    body.face(toward: cursor.x)
+                    return false
+                }
+            }
             if travel(toward: cursor, body: body, world: world) { return false }
             let segment = body.standingOn ?? world.segment(under: body.position)
-            let dx = cursor.x - body.position.x
             let across = segment.map {
                 !$0.contains(x: cursor.x)
                     && world.crossing(from: $0, direction: dx, maxJumpUp: body.config.maxJumpUp) != nil
             } ?? false
-            if let s = segment, s.contains(x: cursor.x) || across, abs(dx) > 30 {
+            if let s = segment, s.contains(x: cursor.x) || across, abs(dx) > Self.caughtDistance {
+                breather = nil
                 body.walk(direction: dx, speed: body.config.runSpeed)
             } else {
+                breather = breather ?? 0
                 body.stop()
                 body.face(toward: cursor.x)
             }
