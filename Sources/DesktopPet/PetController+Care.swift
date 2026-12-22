@@ -14,8 +14,9 @@ extension PetController {
         Effects.floatDoodle("menu:feed", fallback: "🍖", on: backend.node, height: backend.size.height)
     }
 
-    static let eatSeconds = 4.0
-    static let drinkSeconds = 4.0
+    /// Three mouthfuls, one from each bowl: full, half, empty.
+    static let eatSeconds = 9.0
+    static let drinkSeconds = 6.0
     static let refreshedSeconds = 2.0
 
     /// How far through the meal it is, counted from when the eating or drinking loop first shows
@@ -35,7 +36,8 @@ extension PetController {
     static func bowl(_ base: AnimState, progress: Double) -> AnimState {
         let half: AnimState = base == .eat ? .eatHalf : .drinkHalf
         let empty: AnimState = base == .eat ? .eatEmpty : .drinkEmpty
-        return progress < 0.35 ? base : progress < 0.7 ? half : empty
+        // The mouthful it's on is finished first, so each comes up a little early.
+        return progress < 0.3 ? base : progress < 0.6 ? half : empty
     }
 
     /// A few laps from the water bowl, then a happy "ahh".
@@ -46,7 +48,7 @@ extension PetController {
         beginBehavior(.drink)
         needs.drink()
         // The drinking frames are subtle at desktop size, so keep the laps audible the whole time.
-        for k in 1...2 {
+        for k in 1...Int(Self.drinkSeconds / 1.3) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.3 * Double(k)) { [weak self] in
                 guard let self, self.brain.current == .drink else { return }
                 self.sounds.play(.drink)

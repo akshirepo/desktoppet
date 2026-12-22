@@ -201,16 +201,19 @@ final class FrameSequenceBackend: AnimationBackend {
         load(clip)
         let reel = clip.reel
         guard !reel.pictures.isEmpty else { return }
-        // Swapping bowl versions of the same loop carries on from the same frame instead of restarting.
-        let carriesOn = pose != nil && pose != state && pose?.base == state.base
-            && player.take?.reel.pictures.count == reel.pictures.count
-        let frame = carriesOn ? player.frame : 0
-        start(in: state, box: clip.box)
         let life = lives[state]
         life?.settle()
+        let onward = { [weak self] in self?.following(clip, life) }
+        // The same thing from an emptier bowl: it finishes the mouthful it has first.
+        if let pose, pose != state, pose.base == state.base, clip.spec.loop, player.isLooping {
+            self.pose = state
+            player.thenLoop(onward)
+            return
+        }
+        start(in: state, box: clip.box)
         let first = FramePlayer.Take(clip, life?.round(of: reel) ?? reel)
         if clip.spec.loop {
-            player.loop(first, frame: frame) { [weak self] in self?.following(clip, life) }
+            player.loop(first, next: onward)
         } else {
             player.once(first)
         }

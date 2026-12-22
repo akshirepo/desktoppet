@@ -20,6 +20,20 @@ final class FramePlayerTests: XCTestCase {
         XCTAssertEqual(asked, 2)
     }
 
+    func testAnEmptierBowlWaitsForTheMouthfulToEnd() {
+        let player = Player()
+        let full = take("full bowl", [0, 1, 2]), half = take("half bowl", [0, 1, 2])
+        player.loop(full) { full }
+        player.advance(0.15)
+        player.thenLoop { half }
+        XCTAssertEqual(player.take?.art, "full bowl")
+        XCTAssertEqual(player.picture, 1)
+        player.advance(0.2)
+        XCTAssertEqual(player.take?.art, "half bowl")
+        player.advance(0.3)
+        XCTAssertEqual(player.take?.art, "half bowl")
+    }
+
     func testTimeLeftOverCarriesIntoTheNextFrame() {
         let player = Player()
         let base = take("walk", [0, 1, 2, 3])

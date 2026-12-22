@@ -85,23 +85,26 @@ public final class FramePlayer<Art> {
     private var elapsed: TimeInterval { (take?.reel.times[..<frame].reduce(0, +) ?? 0) + into }
 
     /// Plays `take`, then whatever `next` gives, for as long as it gives something.
-    public func loop(_ take: Take, frame: Int = 0, next: @escaping () -> Take?) {
-        put(on: take, frame: frame)
+    public func loop(_ take: Take, next: @escaping () -> Take?) {
+        put(on: take)
         self.next = next
     }
 
+    /// Lets the reel that's playing finish, then loops on with `next` instead.
+    public func thenLoop(_ next: @escaping () -> Take?) { self.next = next }
+
     /// Plays `take` once, stays on its last picture and calls `done`. Putting something else on first cancels that.
     public func once(_ take: Take, done: (() -> Void)? = nil) {
-        put(on: take, frame: 0)
+        put(on: take)
         self.done = done
     }
 
-    private func put(on take: Take, frame: Int) {
+    private func put(on take: Take) {
         generation += 1
         next = nil
         done = nil
         self.take = take
-        self.frame = min(max(frame, 0), max(take.reel.pictures.count - 1, 0))
+        frame = 0
         into = 0
     }
 
