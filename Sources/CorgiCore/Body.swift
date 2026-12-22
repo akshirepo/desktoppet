@@ -22,6 +22,10 @@ public struct BodyConfig {
     /// How quickly walking speed catches up with what was asked for, per second (12 gets most of the way in a
     /// tenth of a second). Nil changes speed at once.
     public var walkEase: CGFloat?
+    /// The same while it's still going the other way, so it slows down, turns and sets off. Nil uses `walkEase`.
+    public var turnEase: CGFloat?
+    /// The same for flying to the cursor: it gathers speed, curves round when the cursor moves, and glides to a stop.
+    public var roamEase: CGFloat?
 
     public init() {}
 }
@@ -51,6 +55,8 @@ public final class Body {
     /// The walking speed asked for, and the speed it's actually going (they differ while easing in or out).
     private var walkVelocity: CGFloat = 0
     public private(set) var groundSpeed: CGFloat = 0
+    /// How it's actually moving while roaming; `velocity` is where it wants to go.
+    public private(set) var flight: CGVector = .zero
     /// Where a peeking pet's feet belong. It glides there, so snapping to the edge doesn't jump.
     public private(set) var peekTarget: CGPoint?
     /// The floor an entering pet is running onto, and which way (+1 right, -1 left).
@@ -131,9 +137,14 @@ public final class Body {
             velocity = .zero
             return
         }
+        // Close by it slows down, or it would sail past.
+        let speed = config.roamEase.map { min(speed, max(40, dist * $0 * 0.7)) } ?? speed
         velocity = CGVector(dx: dx / dist * speed, dy: dy / dist * speed)
         if abs(dx) > 1 { facingRight = dx > 0 }
     }
+
+    /// How far it still glides when it stops flying now.
+    public var glide: CGFloat { config.roamEase.map { hypot(flight.dx, flight.dy) / $0 } ?? 0 }
 
     /// Holds still in the air while roaming.
     public func hover() {
@@ -272,6 +283,7 @@ public final class Body {
     public func step(dt: TimeInterval, world: World) -> BodyEvent? {
         let dt = CGFloat(dt)
         if mode != .grounded { groundSpeed = 0 }
+        if mode != .roaming { flight = .zero }
         if mode != .airborne {
             gentle = false
             adrift = 0
@@ -300,7 +312,8 @@ public final class Body {
             guard let segment = world.segment(under: position) else { return startFalling() }
             standingOn = segment
             position.y = segment.y
-            if let ease = config.walkEase {
+            let turning = walkVelocity * groundSpeed < 0
+            if let ease = turning ? config.turnEase ?? config.walkEase : config.walkEase {
                 groundSpeed += (walkVelocity - groundSpeed) * min(1, ease * dt)
                 if abs(walkVelocity - groundSpeed) < 2 { groundSpeed = walkVelocity }
             } else {
@@ -329,13 +342,22 @@ public final class Body {
             return wasWalking ? .hitEdge : nil
         case .roaming:
             let area = world.roamingScreens(headroom: config.roamHeadroom)
-            let next = CGPoint(x: position.x + velocity.dx * dt, y: position.y + velocity.dy * dt)
+            if let ease = config.roamEase {
+                let k = min(1, ease * dt)
+                flight.dx += (velocity.dx - flight.dx) * k
+                flight.dy += (velocity.dy - flight.dy) * k
+                if hypot(velocity.dx - flight.dx, velocity.dy - flight.dy) < 2 { flight = velocity }
+            } else {
+                flight = velocity
+            }
+            let next = CGPoint(x: position.x + flight.dx * dt, y: position.y + flight.dy * dt)
             if area.isEmpty || rects(area, contain: next) {
                 position = next
                 return nil
             }
             position = nearestPoint(to: next, in: area)
             velocity = .zero
+            flight = .zero
             return .hitEdge
         case .airborne:
             velocity.dy = gentle ? max(velocity.dy - config.gravity * 0.3 * dt, -config.floatDownSpeed)

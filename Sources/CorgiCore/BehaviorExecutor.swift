@@ -363,7 +363,8 @@ public final class BehaviorExecutor {
         let goal = nearestPoint(to: cursor, in: area)
         // Cursor on a display above or below: go through the corridor between them.
         let target = world.roamWaypoint(from: body.position, to: goal, headroom: body.config.roamHeadroom)
-        if target == goal && hypot(target.x - body.position.x, target.y - body.position.y) < followDistance {
+        // It glides on a little after it stops, and still has to stay clear of the cursor.
+        if target == goal && hypot(target.x - body.position.x, target.y - body.position.y) < followDistance + body.glide {
             body.hover()
             body.face(right: cursor.x >= body.position.x)
             return true
