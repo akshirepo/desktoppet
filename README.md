@@ -95,9 +95,11 @@ A state can have a `life`, which keeps it from being one loop over and over. Its
 
 `rest` is how many seconds it stays still between breaths (leave it out for something with a beat, like nodding to music), `pace` how much slower or quicker a breath can be, `swell` how much taller it gets breathing in (0.03 for deep sleep), and `every` how many seconds pass between two of the same act. An act with `toward` (`left`, `right` or `up`, for a pet facing right) is also how it looks at your cursor when that comes by. A pose held for four frames or more inside an act lasts a little longer or shorter each time.
 
-`turns` has the first half of turning round for a state, from its first frame to a front view; the app plays it back mirrored for the second half. Without one the picture flips over like a card. A state seen from the front can set `"front": true`, since it has nothing to turn. A bridge with `"timed": true` plays exactly as drawn; the others are eased in and out.
+`turns` has the first half of turning round for a state, from its first frame to a front view; the app plays it back mirrored for the second half. Without one the picture flips over like a card. A state seen from the front can set `"front": true`, since it has nothing to turn, or `"keepsSide": true` when something stands beside it that can't swap sides, like the water bowl it asks with. A bridge with `"timed": true` plays exactly as drawn; the others are eased in and out.
 
 `puffs` is for what floats up from a pose, so it doesn't repeat with the loop: `"puffs": {"from": [[116, 112]], "pictures": ["puffs/note-1.png"], "every": [0.5, 1.2]}`. `from` is one or more places to start from in canvas pixels. For a sleeping pose only `from` is needed: the app's Zzz rise from there.
+
+`ball` is the ball it plays with: `"ball": {"picture": "ball.png", "held": [317, 165], "after": 0.29}`. The app throws that picture. `held` is where its paws close on it in `pair:roam>holdBall`, in `idle` canvas pixels, and `after` how many seconds into that bridge the drawn ball is there; until then the app's own moves to that spot. Leave both out for a pack that doesn't draw the catch, and `ball` out for a plain red ball.
 
 Edge peeking uses the states `peekEdge` (on the floor) and `holdEdge` (hanging on higher up) with the bridges `enter:peekEdge`, `exit:peekEdge`, `enter:holdEdge` and `exit:holdEdge`. Draw them facing right, peeking in from the **left** screen edge, with the same canvas size and anchor as `idle`. `enter:peekEdge` starts on the idle frame and ends on the first `peekEdge` frame; `enter:holdEdge` starts on the first `scared` frame (the pose it has while you carry it) and ends on the first `holdEdge` frame. The exits can be the entries reversed. A pack without these states just lands normally when dropped by an edge.
 
@@ -121,7 +123,7 @@ Debugging aids:
 
 - **Debug Overlay:** open the menu with Option held to get it.
 - **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), or `ending`, `ended` and `back` (the visits about a sign-in). Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
-- **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks and update checks.
+- **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks (with what the system took long to answer, when that was it) and update checks.
 - **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
 - **Checking art:** `scripts/check_packs.py` looks through the pet packs for clipped frames, folders that take a lot of memory, transitions that jump, acts that don't start and end on their pose and pictures that dissolve into each other (needs Pillow and NumPy).
