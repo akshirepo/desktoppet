@@ -94,6 +94,7 @@ Debugging aids:
 - **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks and update checks.
 - **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
+- **Checking art:** `scripts/check_packs.py` looks through the pet packs for clipped frames, folders that take a lot of memory and transitions that jump (needs Pillow and NumPy).
 - `Assets/`: the pet art, the doodle icons and the sound effects.
 - `scripts/sounds/`: the scripts that synthesize the sound effects from scratch.
 
