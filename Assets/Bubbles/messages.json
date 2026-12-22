@@ -391,6 +391,57 @@
         "So cozy ♡",
         "Sweet dreams to me."
       ]
+    },
+    {
+      "id": "signInSoon",
+      "label": "A sign-in is ending",
+      "icon": "exclamation",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "{name} ends in {time}!",
+        "Psst! {name}: {time} left"
+      ],
+      "sheep": [
+        "{name} ends in {time}",
+        "Baa! {name}: {time} left"
+      ]
+    },
+    {
+      "id": "signInLast",
+      "label": "A sign-in is almost over",
+      "icon": "exclamation",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Quick! {name}: {time} left",
+        "{name}! Only {time} left!"
+      ],
+      "sheep": [
+        "Hurry! {name}: {time} left",
+        "{name}! Only {time} left"
+      ]
+    },
+    {
+      "id": "signInOver",
+      "label": "A sign-in is over",
+      "icon": "exclamation",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "{name} ran out! Sign in?",
+        "Uh oh, {name} is over"
+      ],
+      "sheep": [
+        "Oh no, {name} ran out",
+        "{name} ran out. Sign in?"
+      ]
     }
   ],
   "presentation": {

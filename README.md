@@ -56,10 +56,23 @@ Click the menu bar icon or right-click the pet:
 - **Rename:** give the current pet a name
 - **Character:** switch between the corgi and the sheep. Each pet has its own name and stats.
 - **Ask for Care:** let it ask for what it needs: coming to your cursor, begging, and "I'm hungry" bubbles. Turn it off and it stops asking; its needs still show in **Stats**. On by default.
+- **Sign-in reminder:** if you sign in somewhere with a short-lived SSH certificate, it can tell you before that runs out. See [below](#sign-in-reminder).
 - **Sounds:** cartoony sound effects for petting, eating, baths, snoring, footsteps, hops and the ball. Off by default.
 - **Launch at Login**
 - **Check for Updates:** asks GitHub now and tells you whether you have the newest version. The app also checks by itself, 20 seconds after launch and every 6 hours.
 - **Update Available:** shows up at the top (with a small arrow next to the menu bar icon) when GitHub has a newer version. **Update and Restart** pulls, rebuilds and relaunches from the folder you built it in.
+
+## Sign-in reminder
+
+Some workplaces sign you in for a few hours at a time and hand you an SSH certificate that ends with the session. The pet can come over and tell you before it does, half an hour ahead and again with ten minutes left. In a call it only says the last one, from where it is. An hourglass shows next to the menu bar icon meanwhile, and the menu has the time left and a switch.
+
+It's off until you add `~/Library/Application Support/DesktopPet/signin.json`:
+
+```json
+{"name": "Work", "certificate": "~/.ssh/id_ed25519-cert.pub", "minutes": [30, 10]}
+```
+
+`name` is what the pet calls it. `minutes` is optional. The certificate is the public half of the sign-in and holds no secret. The pet reads its end date and nothing else, and sends it nowhere.
 
 ## Custom art
 

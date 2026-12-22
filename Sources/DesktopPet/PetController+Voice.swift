@@ -17,6 +17,8 @@ extension PetController {
         case .hint(let need): ask(for: need, nextLine(askingFor: need))
         case .say(let mood): say(mood: mood)
         case .moment(let moment): celebrate(moment)
+        case .signIn(let stage):
+            if let line = signInLine(stage) { say(line) }
         }
     }
 
@@ -43,15 +45,27 @@ extension PetController {
         }
     }
 
-    /// It came over to your cursor to ask for something: once it's there it says what, and keeps saying it.
+    /// It came over to your cursor for something: once it's there it says what, and keeps saying it.
     func updateVisit(now: CFTimeInterval) {
-        guard brain.current == .askCare, let need = mind.askingFor, executor.isVisiting, now - (lastVisitBubble ?? -10) > 3.2 else { return }
-        if lastVisitBubble == nil {
-            sounds.play(petSound)
-            visitLine = nextLine(askingFor: need)
-        }
+        guard brain.current == .askCare, let errand = mind.errand, executor.isVisiting, now - (lastVisitBubble ?? -10) > 3.2 else { return }
+        let first = lastVisitBubble == nil
         lastVisitBubble = now
-        ask(for: need, visitLine)
+        if first { sounds.play(petSound) }
+        switch errand {
+        case .need(let need):
+            if first { visitLine = nextLine(askingFor: need) }
+            ask(for: need, visitLine)
+        case .signIn(let stage):
+            if first { visitLine = speech?.line(for: SignInReminder.mood(for: stage), pet: character) }
+            if let line = signInLine(stage, visitLine) { say(line) }
+        }
+    }
+
+    /// The words for a sign-in that's ending, with its name and the time left filled in as they are now.
+    private func signInLine(_ stage: SignInReminder.Stage, _ line: SpeechLibrary.Line? = nil) -> SpeechLibrary.Line? {
+        guard let name = signInName, let expires = mind.signIn.expires else { return nil }
+        return (line ?? speech?.line(for: SignInReminder.mood(for: stage), pet: character))?
+            .filled(["name": name, "time": SignInReminder.words(for: expires.timeIntervalSinceNow)])
     }
 
     private func nextLine(askingFor need: Need) -> SpeechLibrary.Line? {

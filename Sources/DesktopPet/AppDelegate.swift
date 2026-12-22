@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var controller: PetController!
     var awaySeconds: TimeInterval = 0
     private var saveTimer: Timer?
+    private var signInTimer: Timer?
     private var popover: NSPopover?
     let updater = Updater()
 
@@ -64,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSMenu.popUpContextMenu(popup, with: event, for: view)
         }
 
-        updater.onChange = { [weak self] in self?.showUpdateBadge() }
+        updater.onChange = { [weak self] in self?.showBadges() }
         updater.onFound = { [weak self] _ in self?.controller.announce("I have an update! It's in my menu") }
         updater.start()
         controller.onCheckForUpdates = { [weak self] in self?.checkForUpdates(quietly: true) }
@@ -73,6 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             updater.onFound = { [weak self] _ in self?.installUpdate() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.updater.check() }
         }
+
+        checkSignIn()
+        signInTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.checkSignIn() }
 
         save()
         saveTimer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(saveTimerFired),
@@ -143,14 +147,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// A little arrow next to the menu bar icon while an update is waiting.
-    private func showUpdateBadge() {
+    /// Looks up when the sign-in set up in `signin.json` ends. Reads both files again each time, so signing in or
+    /// changing the setup needs no restart.
+    private func checkSignIn() {
+        let config = SignInConfig.load(from: StateStore.defaultDirectory)
+        controller.signInName = config?.name
+        controller.mind.signIn.setMinutes(config?.minutes)
+        controller.mind.signIn.see(expires: config?.expiry())
+        showBadges()
+    }
+
+    /// Time left on the sign-in, for the menu. Nil when none is set up.
+    private var signInStatus: String? {
+        guard let name = controller.signInName else { return nil }
+        guard let left = controller.mind.signIn.expires?.timeIntervalSinceNow, left > 0 else { return "\(name) Reminder (signed out)" }
+        return "\(name) Reminder (\(SignInReminder.words(for: left)) left)"
+    }
+
+    /// Little marks next to the menu bar icon: an arrow while an update is waiting, an hourglass while a sign-in is
+    /// about to end.
+    private func showBadges() {
         guard let button = statusItem?.button else { return }
-        let waiting = updater.update != nil
+        let ending = profile.signInReminder ? controller.mind.signIn.stage(at: Date()) : nil
+        let marks = [(updater.update != nil, "↓", "update available"),
+                     (ending == .soon || ending == .last, "⏳", "\(controller.signInName ?? "sign-in") is about to run out")].filter(\.0)
         let base = button.image == nil ? (profile.character == .sheep ? "🐑" : "🐶") : ""
-        button.title = waiting ? base + "↓" : base
+        button.title = base + marks.map(\.1).joined()
         button.imagePosition = .imageLeading
-        button.toolTip = waiting ? "DesktopPet: update available" : nil
+        button.toolTip = marks.isEmpty ? nil : "DesktopPet: " + marks.map(\.2).joined(separator: ", ")
     }
 
     private func installUpdate() {
@@ -300,6 +324,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             soundsOn: profile.soundsOn,
             toggleAskForCare: { [weak self] in self?.updateProfile { $0.askForCare.toggle() } },
             askForCareOn: profile.askForCare,
+            signIn: signInStatus,
+            toggleSignIn: { [weak self] in
+                self?.updateProfile { $0.signInReminder.toggle() }
+                self?.showBadges()
+            },
+            signInOn: profile.signInReminder,
             character: profile.character,
             characterAvailable: { c in
                 var p = current

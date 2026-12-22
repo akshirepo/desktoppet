@@ -285,4 +285,103 @@ final class PetMindTests: XCTestCase {
         XCTAssertEqual(back(11, after: 2), .welcome(mood: "welcomeBack"))
         XCTAssertEqual(back(15, after: 20), .welcome(mood: "welcomeBack"))
     }
+
+    // MARK: A sign-in that's ending
+
+    private func signedIn(for minutes: Double) -> PetMind {
+        let m = mind()
+        m.signIn.see(expires: clock.now + minutes * 60)
+        return m
+    }
+
+    func testComesOverWhenYourSignInIsAboutToEnd() {
+        let m = signedIn(for: 31)
+        XCTAssertEqual(run(m, 50), [])
+        XCTAssertEqual(run(m, 20), [.begin(.askCare)])
+        XCTAssertEqual(m.errand, .signIn(.soon))
+        XCTAssertNil(m.askingFor)
+        run(m, 30)
+        XCTAssertNil(m.errand)
+        XCTAssertEqual(m.asking.ignoredInARow, 0)                       // you didn't ignore it, it only told you
+        m.gotAttention()
+        XCTAssertFalse(run(m, 14 * 60).contains(.begin(.askCare)))      // told once
+        XCTAssertTrue(run(m, 6 * 60).contains(.begin(.askCare)))        // and once more when it's close
+    }
+
+    func testAClickOnTheReminderIsHeard() {
+        let m = signedIn(for: 20)
+        run(m, 3)
+        XCTAssertEqual(m.errand, .signIn(.soon))
+        XCTAssertNil(m.answer())
+        XCTAssertNil(m.errand)
+        run(m, 1)
+        XCTAssertNotEqual(m.brain.current, .askCare)
+        XCTAssertFalse(run(m, 5 * 60).contains(.begin(.askCare)))
+    }
+
+    /// Ask for Care is about what it wants. This is about what you need.
+    func testRemindsYouWithAskForCareOffButNotWithTheReminderOff() {
+        let m = signedIn(for: 20)
+        m.asksForCare = false
+        XCTAssertEqual(run(m, 3), [.begin(.askCare)])
+        let off = signedIn(for: 20)
+        off.asksForCare = false
+        off.remindsOfSignIn = false
+        senses.mode = .grounded
+        XCTAssertEqual(run(off, 60), [])
+    }
+
+    func testInACallItWaitsAndSaysOnlyTheLastOneQuietly() {
+        let m = signedIn(for: 25)
+        senses.inCall = true
+        XCTAssertEqual(run(m, 14 * 60), [])
+        XCTAssertEqual(run(m, 2 * 60), Array(repeating: .signIn(.last), count: 3))
+        XCTAssertEqual(run(m, 5 * 60), [])
+    }
+
+    func testAnUnfinishedReminderIsMadeAgainAfterTheCall() {
+        let m = signedIn(for: 25)
+        senses.onItsWay = true
+        XCTAssertEqual(run(m, 2), [.begin(.askCare)])
+        senses.inCall = true
+        run(m, 60)
+        XCTAssertNil(m.errand)
+        (senses.inCall, senses.onItsWay, senses.mode) = (false, false, .grounded)
+        XCTAssertEqual(run(m, 90).filter { $0 == .begin(.askCare) }.count, 1)
+    }
+
+    func testPutAwayItComesOutForTheLastReminderOnly() {
+        let m = signedIn(for: 25)
+        senses.hiding = true
+        senses.mode = .peeking
+        m.brain.interrupt(with: .peek, duration: .infinity)
+        XCTAssertEqual(run(m, 14 * 60), [])
+        XCTAssertTrue(run(m, 90).contains(.begin(.askCare)))
+    }
+
+    func testItWakesUpToRemindYou() {
+        let m = signedIn(for: 25)
+        m.brain.interrupt(with: .sleep, duration: 600)
+        _ = m.began(.sleep)
+        XCTAssertEqual(run(m, 3), [.begin(.askCare)])
+        XCTAssertFalse(m.needs.state.isAsleep)
+    }
+
+    func testAwayFromTheComputerItTellsYouWhenYoureBack() {
+        let m = signedIn(for: 25)
+        senses.idleSeconds = 300
+        XCTAssertFalse(run(m, 40 * 60).contains { $0 == .begin(.askCare) || $0 == .signIn(.over) })
+        senses.idleSeconds = 0
+        senses.mode = .grounded
+        XCTAssertTrue(run(m, 60).contains(.begin(.askCare)))
+        XCTAssertEqual(m.signIn.due(at: clock.now), nil)
+    }
+
+    func testFollowingYouItJustSaysIt() {
+        let m = signedIn(for: 25)
+        senses.chasingYou = true
+        senses.mode = .roaming
+        m.brain.interrupt(with: .chaseMe, duration: .infinity)
+        XCTAssertEqual(run(m, 30), Array(repeating: .signIn(.soon), count: 3))
+    }
 }

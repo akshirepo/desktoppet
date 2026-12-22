@@ -44,6 +44,14 @@ public final class PetMind {
         /// Say a line from this mood.
         case say(mood: String)
         case moment(Moment)
+        /// Say that the sign-in is ending, right where it is.
+        case signIn(SignInReminder.Stage)
+    }
+
+    /// Why it comes over to you.
+    public enum Errand: Equatable {
+        case need(Need)
+        case signIn(SignInReminder.Stage)
     }
 
     public let needs: NeedsEngine
@@ -53,15 +61,26 @@ public final class PetMind {
     public private(set) var asking = Asking()
     /// The Ask for Care setting.
     public var asksForCare = true {
-        didSet { if !asksForCare, brain.current == .askCare || brain.current == .beg { stopAsking() } }
+        didSet { if !asksForCare, askingFor != nil || brain.current == .beg { endErrand() } }
     }
-    /// What it came over to ask for, while `brain.current == .askCare`.
-    public private(set) var askingFor: Need?
+    /// The Sign-in Reminder setting, and what it knows about when that ends.
+    public var remindsOfSignIn = true {
+        didSet {
+            guard !remindsOfSignIn else { return }
+            callingOut = nil
+            if case .signIn? = errand { endErrand() }
+        }
+    }
+    public var signIn = SignInReminder()
+    /// What it came over for, while `brain.current == .askCare`.
+    public private(set) var errand: Errand?
+    /// What it came over to ask for.
+    public var askingFor: Need? { if case .need(let n)? = errand { return n } else { return nil } }
     /// The screen is locked or asleep and nobody can see it: it rests, and a visit under way is off.
     public var isPaused = false {
         didSet {
             needs.isAway = isPaused
-            if isPaused, askingFor != nil { stopAsking() }
+            if isPaused, errand != nil { endErrand() }
         }
     }
 
@@ -84,6 +103,9 @@ public final class PetMind {
     private var restElapsed: TimeInterval = 0
     private var askElapsed: TimeInterval = 0
     private var quietSince: Date?
+    /// Saying it without coming over: how many more times, and when next.
+    private var callingOut: (stage: SignInReminder.Stage, times: Int, next: Date)?
+    private var nextReminder = Date.distantPast
 
     public init(needs: NeedsEngine, brain: Brain = Brain(), clock: Clock = SystemClock(), calendar: Calendar = .current) {
         self.needs = needs
@@ -99,6 +121,7 @@ public final class PetMind {
 
     /// You petted it, played with it or looked after it.
     public func gotAttention() {
+        callingOut = nil                   // heard
         boredom.noteInteraction()
         asking.gotAttention(at: clock.now)
     }
@@ -111,11 +134,14 @@ public final class PetMind {
 
     public func ran() { lastRan = clock.now }
 
-    /// Clicked while asking: returns what it wanted, which the caller now gives it.
+    /// Clicked while it's over at your cursor: returns what it wanted, which the caller now gives it. Nil when it only
+    /// came to tell you something; then it's done.
     public func answer() -> Need? {
-        guard brain.current == .askCare, let need = askingFor else { return nil }
-        askingFor = nil
+        guard brain.current == .askCare, errand != nil else { return nil }
+        let need = askingFor
+        errand = nil
         gotAttention()
+        if need == nil { brain.finishCurrent() }
         return need
     }
 
@@ -123,9 +149,11 @@ public final class PetMind {
     /// you did since it came over had to do with it.
     public func began(_ b: Behavior) -> Bool {
         if needs.state.isAsleep != b.countsAsSleep { needs.setAsleep(b.countsAsSleep) }
-        guard b != .askCare, askingFor != nil else { return false }
-        askingFor = nil
-        guard boredom.lastInteraction < askedAt else { return false }
+        guard b != .askCare, errand != nil else { return false }
+        let asked = askingFor != nil
+        errand = nil
+        // Not clicking a reminder isn't ignoring the pet.
+        guard asked, boredom.lastInteraction < askedAt else { return false }
         asking.ignored(at: clock.now)
         return true
     }
@@ -135,17 +163,17 @@ public final class PetMind {
         if needs.state.isAsleep { needs.setAsleep(false) }
     }
 
-    /// Debug: comes over and asks for `need` now.
-    public func visit(for need: Need) -> Event {
-        askingFor = need
+    /// Comes over now.
+    public func visit(_ errand: Errand) -> Event {
+        self.errand = errand
         askedAt = clock.now
         hasArrived = false
         brain.interrupt(with: .askCare, duration: visitSeconds)
         return .begin(.askCare)
     }
 
-    private func stopAsking() {
-        askingFor = nil
+    private func endErrand() {
+        errand = nil
         brain.finishCurrent()
     }
 
@@ -175,7 +203,8 @@ public final class PetMind {
         // It gets up first; what to do next can wait until it has.
         if events.contains(.wokeUp) { return events }
         if !s.midMove, let next = brain.update(dt: dt, context(s)) { events.append(.begin(next)) }
-        events += ask(dt: dt, s, now)
+        let reminder = remind(s, now)
+        events += reminder.isEmpty ? ask(dt: dt, s, now) : reminder
         events += remark(s, now)
         return Self.lastBegin(events)
     }
@@ -208,11 +237,12 @@ public final class PetMind {
     /// The clock on a visit starts when it gets there. A call or a full screen app starting calls it off, which isn't
     /// the same as being ignored.
     private func updateVisit(_ s: Senses, _ now: Date) {
-        guard brain.current == .askCare, askingFor != nil else { return }
+        guard brain.current == .askCare, let errand else { return }
         if s.hush {
-            stopAsking()
+            endErrand()
         } else if !s.onItsWay {
             hasArrived = true
+            if case .signIn(let stage) = errand { signIn.tell(stage) }
         } else if !hasArrived, now.timeIntervalSince(askedAt) < longestTrip {
             brain.extend(to: visitSeconds)
         }
@@ -292,12 +322,38 @@ public final class PetMind {
         switch ask {
         case .visit(let need):
             asking.asked(ask, at: now)
-            return [visit(for: need)]
+            return [visit(.need(need))]
         case .hint(let need):
             asking.asked(ask, at: now)
             return (s.mode == .grounded ? [interrupt(.beg, for: 5)] : []) + [.hint(need)]
         }
     }
+
+    /// Your sign-in is ending: it comes over and says so, waking up for it if it has to. In a call or a full screen app
+    /// it holds the first reminder back, and says the last one from where it is.
+    private func remind(_ s: Senses, _ now: Date) -> [Event] {
+        if let c = callingOut, now >= c.next {
+            callingOut = c.times > 1 ? (c.stage, c.times - 1, now.addingTimeInterval(Self.callEvery)) : nil
+            return [.signIn(c.stage)]
+        }
+        guard remindsOfSignIn, welcome == nil, now >= nextReminder, !s.inHand, s.idleSeconds < 60 || s.hush,
+              let stage = signIn.due(at: now) else { return [] }
+        if s.hush || s.chasingYou || s.mode == .clinging {
+            // Words only. Behind the screen edge there's nowhere to put them.
+            guard !s.hiding, !s.hush || stage == .last else { return [] }
+            signIn.tell(stage)
+            callingOut = (stage, 2, now.addingTimeInterval(Self.callEvery))
+            return [.signIn(stage)]
+        }
+        // You put it away, so it comes out for the last reminder only.
+        guard s.hiding ? stage == .last : s.mode == .grounded, !s.ballInPlay, !s.midMove else { return [] }
+        if brain.current.countsAsSleep { wake() }
+        guard s.hiding || !Self.busyDoing.contains(brain.current) else { return [] }
+        nextReminder = now.addingTimeInterval(60)          // if it never gets there, it tries again
+        return [visit(.signIn(stage))]
+    }
+
+    private static let callEvery: TimeInterval = 3.2
 
     /// A new level as soon as it's reached, and now and then, while you're working and it's content, something friendly.
     private func remark(_ s: Senses, _ now: Date) -> [Event] {

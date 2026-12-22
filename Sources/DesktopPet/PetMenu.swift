@@ -35,6 +35,10 @@ struct PetMenuActions {
     var soundsOn: Bool
     var toggleAskForCare: () -> Void
     var askForCareOn: Bool
+    /// The sign-in reminder's menu title, when one is set up.
+    var signIn: String?
+    var toggleSignIn: () -> Void
+    var signInOn: Bool
     var character: Character
     var characterAvailable: (Character) -> Bool
     var setCharacter: (Character) -> Void
@@ -90,6 +94,12 @@ enum PetMenu {
         let care = ClosureMenuItem("Ask for Care", icon: "help", handler: a.toggleAskForCare)
         care.state = a.askForCareOn ? .on : .off
         menu.addItem(care)
+        if let title = a.signIn {
+            let item = ClosureMenuItem(title, handler: a.toggleSignIn)
+            item.image = NSImage(systemSymbolName: "hourglass", accessibilityDescription: "Sign-in")
+            item.state = a.signInOn ? .on : .off
+            menu.addItem(item)
+        }
         // A developer aid: only there when the menu is opened with Option held (or while it's switched on).
         if a.debugOn || NSEvent.modifierFlags.contains(.option) {
             let debug = ClosureMenuItem("Debug Overlay", handler: a.toggleDebug)

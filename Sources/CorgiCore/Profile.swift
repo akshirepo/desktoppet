@@ -37,6 +37,8 @@ public struct PetProfile: Codable, Equatable {
     public var launchAtLogin = false
     /// Now and then, come to the cursor and ask for food, a bath, play or a nap when a need is low.
     public var askForCare = true
+    /// Say when the sign-in set up in `signin.json` is about to end.
+    public var signInReminder = true
 
     public init(name: String? = nil, soundsOn: Bool = false, askedForName: Bool = false,
                 character: Character = .corgi) {
@@ -60,7 +62,7 @@ public struct PetProfile: Codable, Equatable {
         set { if newValue { askedNames.insert(character.rawValue) } else { askedNames.remove(character.rawValue) } }
     }
 
-    private enum CodingKeys: String, CodingKey { case names, askedNames, soundsOn, character, launchAtLogin, askForCare, name, askedForName }
+    private enum CodingKeys: String, CodingKey { case names, askedNames, soundsOn, character, launchAtLogin, askForCare, signInReminder, name, askedForName }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -68,6 +70,7 @@ public struct PetProfile: Codable, Equatable {
         character = (try? c.decodeIfPresent(Character.self, forKey: .character)) ?? .corgi
         launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
         askForCare = (try? c.decodeIfPresent(Bool.self, forKey: .askForCare)) ?? true
+        signInReminder = (try? c.decodeIfPresent(Bool.self, forKey: .signInReminder)) ?? true
         let stored = (try? c.decodeIfPresent([String: String].self, forKey: .names)) ?? [:]
         for (key, value) in stored {
             guard let pet = Character(rawValue: key) else { continue }
@@ -89,6 +92,7 @@ public struct PetProfile: Codable, Equatable {
         try c.encode(character, forKey: .character)
         try c.encode(launchAtLogin, forKey: .launchAtLogin)
         try c.encode(askForCare, forKey: .askForCare)
+        try c.encode(signInReminder, forKey: .signInReminder)
     }
 
     public var packFolderName: String { character.packFolderName }

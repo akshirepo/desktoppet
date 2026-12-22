@@ -68,6 +68,8 @@ final class PetController {
     private var idleSeconds: TimeInterval = 0
     private var fullScreen = false
     var lastClickPet: CFTimeInterval = 0
+    /// What to call the sign-in it keeps an eye on. Nil when none is set up.
+    var signInName: String?
     let sounds = SoundPlayer()
     var petSound: SoundPlayer.Effect = .petCorgi
     private var snoreTick = false
@@ -448,6 +450,7 @@ final class PetController {
     func applyProfile(_ profile: PetProfile) {
         character = profile.character
         mind.asksForCare = profile.askForCare
+        mind.remindsOfSignIn = profile.signInReminder
         sounds.enabled = profile.soundsOn
         petSound = profile.character == .sheep ? .petSheep : .petCorgi
     }

@@ -15,6 +15,11 @@ public struct SpeechLibrary {
             self.bubble = bubble
             self.icon = icon
         }
+
+        /// With each `{key}` in the text replaced.
+        public func filled(_ values: [String: String]) -> Line {
+            Line(text: values.reduce(text) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) }, bubble: bubble, icon: icon)
+        }
     }
 
     private struct Category: Decodable {
