@@ -3319,6 +3319,38 @@
         258,
         242
       ]
+    },
+    "holdBall": {
+      "folder": "turn/holdBall",
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.075
+      ],
+      "timed": true,
+      "crop": [
+        112,
+        26,
+        196,
+        272
+      ]
+    },
+    "beg": {
+      "folder": "turn/beg",
+      "fps": 24,
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.075
+      ],
+      "timed": true,
+      "crop": [
+        114,
+        18,
+        192,
+        280
+      ]
     }
   }
 }
