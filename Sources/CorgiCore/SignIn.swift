@@ -115,7 +115,11 @@ public struct SignInReminder: Equatable {
         return stage
     }
 
-    public mutating func tell(_ stage: Stage) { told = max(told ?? stage, stage) }
+    /// You've heard it. Acting it out ahead of time (the debug replay) doesn't count, or the real one would be skipped.
+    public mutating func tell(_ stage: Stage, at now: Date) {
+        guard let real = self.stage(at: now) else { return }
+        told = max(told ?? .soon, min(stage, real))
+    }
 
     /// "12 min" or "3 h": rounded up, so it never says 0 while there's time left.
     public static func words(for left: TimeInterval) -> String {

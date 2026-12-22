@@ -244,7 +244,7 @@ public final class PetMind {
             endErrand()
         } else if !s.onItsWay {
             hasArrived = true
-            if case .signIn(let stage) = errand { signIn.tell(stage) }
+            if case .signIn(let stage) = errand { signIn.tell(stage, at: now) }
         } else if !hasArrived, now.timeIntervalSince(askedAt) < longestTrip {
             brain.extend(to: visitSeconds)
         }
@@ -343,7 +343,7 @@ public final class PetMind {
         if s.hush || s.chasingYou || s.mode == .clinging {
             // Words only. Behind the screen edge there's nowhere to put them.
             guard !s.hiding, !s.hush || stage == .last else { return [] }
-            signIn.tell(stage)
+            signIn.tell(stage, at: now)
             callingOut = (stage, 2, now.addingTimeInterval(Self.callEvery))
             return [.signIn(stage)]
         }

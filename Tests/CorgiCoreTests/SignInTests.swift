@@ -51,13 +51,13 @@ final class SignInTests: XCTestCase {
         r.see(expires: end)
         XCTAssertNil(r.due(at: end - 31 * 60))
         XCTAssertEqual(r.due(at: end - 30 * 60), .soon)
-        r.tell(.soon)
+        r.tell(.soon, at: end - 30 * 60)
         XCTAssertNil(r.due(at: end - 11 * 60))
         XCTAssertEqual(r.due(at: end - 10 * 60), .last)
-        r.tell(.last)
+        r.tell(.last, at: end - 10 * 60)
         XCTAssertNil(r.due(at: end - 5))
         XCTAssertEqual(r.due(at: end), .over)
-        r.tell(.over)
+        r.tell(.over, at: end)
         XCTAssertNil(r.due(at: end + 60))
 
         var late = SignInReminder()
@@ -69,12 +69,27 @@ final class SignInTests: XCTestCase {
     func testSigningInAgainStartsOver() {
         var r = SignInReminder()
         r.see(expires: end)
-        r.tell(.last)
+        r.tell(.last, at: end - 90)
         r.see(expires: end)                                     // the same certificate, looked at again
         XCTAssertNil(r.due(at: end - 60))
         r.see(expires: end + 20 * 3600)
         XCTAssertNil(r.due(at: end))
         XCTAssertEqual(r.due(at: end + 20 * 3600 - 60), .last)
+    }
+
+    /// Losing sight of the certificate for a moment starts over too.
+    func testActingItOutDoesNotUseUpTheRealReminders() {
+        var r = SignInReminder()
+        r.see(expires: end)
+        r.tell(.over, at: end - 18 * 3600)
+        XCTAssertEqual(r.due(at: end - 30 * 60), .soon)
+        r.tell(.over, at: end - 30 * 60)
+        XCTAssertEqual(r.due(at: end - 10 * 60), .last)
+        r.tell(.over, at: end)
+        XCTAssertNil(r.due(at: end + 60))
+        r.see(expires: nil)
+        r.see(expires: end)
+        XCTAssertEqual(r.due(at: end - 30 * 60), .soon)
     }
 
     func testMinutesCanBeChanged() {
