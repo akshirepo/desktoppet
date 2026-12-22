@@ -1,5 +1,8 @@
 {
   "scale": 0.2971,
+  "ball": {
+    "picture": "ball.png"
+  },
   "states": {
     "idle": {
       "folder": "idle",

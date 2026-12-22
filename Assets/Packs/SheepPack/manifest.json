@@ -1,5 +1,13 @@
 {
   "scale": 0.2971,
+  "ball": {
+    "picture": "ball.png",
+    "held": [
+      317,
+      165
+    ],
+    "after": 0.29
+  },
   "states": {
     "idle": {
       "folder": "idle",
@@ -675,7 +683,7 @@
     },
     "back": {
       "folder": "back",
-      "fps": 23.528,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
@@ -683,11 +691,65 @@
       ],
       "crop": [
         110,
-        52,
+        50,
         200,
-        246
+        248
       ],
-      "front": true
+      "front": true,
+      "life": {
+        "rest": [
+          0.3,
+          2
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "earFlick": {
+            "folder": "acts/back/earFlick",
+            "fps": 24,
+            "every": [
+              8,
+              24
+            ],
+            "crop": [
+              106,
+              52,
+              214,
+              246
+            ]
+          },
+          "peek": {
+            "folder": "acts/back/peek",
+            "fps": 24,
+            "every": [
+              8,
+              24
+            ],
+            "crop": [
+              108,
+              52,
+              210,
+              246
+            ]
+          },
+          "wag": {
+            "folder": "acts/back/wag",
+            "fps": 24,
+            "every": [
+              6,
+              18
+            ],
+            "crop": [
+              110,
+              52,
+              200,
+              246
+            ]
+          }
+        }
+      }
     },
     "read": {
       "folder": "read",
@@ -1033,7 +1095,7 @@
     },
     "scared": {
       "folder": "scared",
-      "fps": 24.999,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
@@ -1041,11 +1103,75 @@
       ],
       "crop": [
         94,
-        52,
+        50,
         234,
-        246
+        248
       ],
-      "front": true
+      "front": true,
+      "life": {
+        "pace": [
+          0.94,
+          1.08
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/scared/blink",
+            "fps": 24,
+            "every": [
+              2,
+              5
+            ],
+            "crop": [
+              94,
+              52,
+              234,
+              246
+            ]
+          },
+          "gulp": {
+            "folder": "acts/scared/gulp",
+            "fps": 24,
+            "every": [
+              4,
+              10
+            ],
+            "crop": [
+              94,
+              48,
+              234,
+              250
+            ]
+          },
+          "look": {
+            "folder": "acts/scared/look",
+            "fps": 24,
+            "every": [
+              3,
+              8
+            ],
+            "crop": [
+              94,
+              52,
+              240,
+              246
+            ]
+          },
+          "shrink": {
+            "folder": "acts/scared/shrink",
+            "fps": 24,
+            "every": [
+              6,
+              14
+            ],
+            "crop": [
+              94,
+              50,
+              234,
+              248
+            ]
+          }
+        }
+      }
     },
     "happy": {
       "folder": "happy",
@@ -1113,7 +1239,61 @@
         24,
         202,
         274
-      ]
+      ],
+      "life": {
+        "rest": [
+          0.1,
+          1
+        ],
+        "pace": [
+          0.92,
+          1.12
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/holdBall/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              112,
+              26,
+              196,
+              272
+            ]
+          },
+          "lookBall": {
+            "folder": "acts/holdBall/lookBall",
+            "fps": 24,
+            "every": [
+              4,
+              11
+            ],
+            "crop": [
+              112,
+              24,
+              198,
+              274
+            ]
+          },
+          "squeeze": {
+            "folder": "acts/holdBall/squeeze",
+            "fps": 24,
+            "every": [
+              5,
+              13
+            ],
+            "crop": [
+              112,
+              26,
+              198,
+              272
+            ]
+          }
+        }
+      }
     },
     "kick": {
       "folder": "kick",
@@ -1197,78 +1377,432 @@
     },
     "clingSit": {
       "folder": "clingSit",
-      "fps": 26.666,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
-        0.2005
+        0.2143
       ],
       "crop": [
-        105,
-        65,
-        214,
-        294
-      ]
+        110,
+        110,
+        200,
+        248
+      ],
+      "life": {
+        "rest": [
+          0.2,
+          1.8
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/clingSit/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              110,
+              112,
+              200,
+              246
+            ]
+          },
+          "look": {
+            "folder": "acts/clingSit/look",
+            "fps": 24,
+            "every": [
+              14,
+              42
+            ],
+            "crop": [
+              104,
+              112,
+              208,
+              246
+            ]
+          },
+          "lookDown": {
+            "folder": "acts/clingSit/lookDown",
+            "fps": 24,
+            "every": [
+              16,
+              50
+            ],
+            "crop": [
+              106,
+              110,
+              204,
+              248
+            ]
+          },
+          "swing": {
+            "folder": "acts/clingSit/swing",
+            "fps": 24,
+            "every": [
+              12,
+              36
+            ],
+            "crop": [
+              110,
+              112,
+              200,
+              246
+            ]
+          },
+          "yawn": {
+            "folder": "acts/clingSit/yawn",
+            "fps": 24,
+            "every": [
+              70,
+              200
+            ],
+            "crop": [
+              110,
+              104,
+              200,
+              254
+            ]
+          }
+        }
+      }
     },
     "clingHang": {
       "folder": "clingHang",
-      "fps": 26.666,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
-        0.5651
+        0.5714
       ],
       "crop": [
-        111,
-        40,
-        202,
-        348
-      ]
+        110,
+        36,
+        200,
+        300
+      ],
+      "life": {
+        "rest": [
+          0.2,
+          1.8
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/clingHang/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              110,
+              38,
+              200,
+              298
+            ]
+          },
+          "look": {
+            "folder": "acts/clingHang/look",
+            "fps": 24,
+            "every": [
+              14,
+              42
+            ],
+            "crop": [
+              110,
+              36,
+              202,
+              300
+            ]
+          },
+          "paddle": {
+            "folder": "acts/clingHang/paddle",
+            "fps": 24,
+            "every": [
+              25,
+              75
+            ],
+            "crop": [
+              110,
+              38,
+              200,
+              298
+            ]
+          },
+          "sway": {
+            "folder": "acts/clingHang/sway",
+            "fps": 24,
+            "every": [
+              14,
+              44
+            ],
+            "crop": [
+              106,
+              38,
+              206,
+              298
+            ]
+          }
+        }
+      }
     },
     "clingPeek": {
       "folder": "clingPeek",
-      "fps": 26.666,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
-        0.362
+        0.3571
       ],
       "crop": [
-        72,
-        116,
-        191,
-        104
-      ]
+        108,
+        150,
+        204,
+        140
+      ],
+      "life": {
+        "rest": [
+          0.2,
+          1.8
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/clingPeek/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              110,
+              152,
+              200,
+              138
+            ]
+          },
+          "duck": {
+            "folder": "acts/clingPeek/duck",
+            "fps": 24,
+            "every": [
+              20,
+              60
+            ],
+            "crop": [
+              110,
+              150,
+              200,
+              140
+            ]
+          },
+          "earFlick": {
+            "folder": "acts/clingPeek/earFlick",
+            "fps": 24,
+            "every": [
+              8,
+              24
+            ],
+            "crop": [
+              102,
+              152,
+              208,
+              138
+            ]
+          },
+          "look": {
+            "folder": "acts/clingPeek/look",
+            "fps": 24,
+            "every": [
+              9,
+              28
+            ],
+            "crop": [
+              100,
+              146,
+              210,
+              144
+            ]
+          }
+        }
+      }
     },
     "clingLeft": {
       "folder": "clingLeft",
-      "fps": 26.666,
+      "fps": 24,
       "loop": true,
       "anchor": [
-        0.737,
+        0.6905,
         0.5
       ],
       "crop": [
-        97,
-        28,
-        192,
-        330
-      ]
+        106,
+        76,
+        204,
+        258
+      ],
+      "life": {
+        "rest": [
+          0.2,
+          1.8
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/clingLeft/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              106,
+              78,
+              204,
+              256
+            ]
+          },
+          "look": {
+            "folder": "acts/clingLeft/look",
+            "fps": 24,
+            "every": [
+              14,
+              42
+            ],
+            "crop": [
+              94,
+              78,
+              216,
+              256
+            ]
+          },
+          "lookDown": {
+            "folder": "acts/clingLeft/lookDown",
+            "fps": 24,
+            "every": [
+              16,
+              50
+            ],
+            "crop": [
+              104,
+              76,
+              206,
+              258
+            ]
+          },
+          "slip": {
+            "folder": "acts/clingLeft/slip",
+            "fps": 24,
+            "every": [
+              35,
+              110
+            ],
+            "crop": [
+              104,
+              76,
+              206,
+              266
+            ]
+          }
+        }
+      }
     },
     "clingRight": {
       "folder": "clingRight",
-      "fps": 26.666,
+      "fps": 24,
       "loop": true,
       "anchor": [
-        0.2578,
+        0.3095,
         0.5
       ],
       "crop": [
-        95,
-        30,
-        196,
-        328
-      ]
+        110,
+        76,
+        204,
+        258
+      ],
+      "life": {
+        "rest": [
+          0.2,
+          1.8
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/clingRight/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              110,
+              78,
+              204,
+              256
+            ]
+          },
+          "look": {
+            "folder": "acts/clingRight/look",
+            "fps": 24,
+            "every": [
+              14,
+              42
+            ],
+            "crop": [
+              110,
+              78,
+              216,
+              256
+            ]
+          },
+          "lookDown": {
+            "folder": "acts/clingRight/lookDown",
+            "fps": 24,
+            "every": [
+              16,
+              50
+            ],
+            "crop": [
+              110,
+              76,
+              206,
+              258
+            ]
+          },
+          "slip": {
+            "folder": "acts/clingRight/slip",
+            "fps": 24,
+            "every": [
+              35,
+              110
+            ],
+            "crop": [
+              110,
+              76,
+              206,
+              266
+            ]
+          }
+        }
+      }
     },
     "letGo": {
       "folder": "fall",
@@ -1367,7 +1901,8 @@
             ]
           }
         }
-      }
+      },
+      "keepsSide": true
     },
     "drink": {
       "folder": "drink",
@@ -1650,7 +2185,7 @@
     },
     "peekEdge": {
       "folder": "peekEdge",
-      "fps": 25.0,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
@@ -1658,14 +2193,96 @@
       ],
       "crop": [
         0,
-        52,
+        50,
         124,
-        246
-      ]
+        248
+      ],
+      "life": {
+        "rest": [
+          0.2,
+          1.8
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/peekEdge/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              0,
+              52,
+              124,
+              246
+            ]
+          },
+          "earFlick": {
+            "folder": "acts/peekEdge/earFlick",
+            "fps": 24,
+            "every": [
+              8,
+              24
+            ],
+            "crop": [
+              0,
+              52,
+              134,
+              246
+            ]
+          },
+          "hide": {
+            "folder": "acts/peekEdge/hide",
+            "fps": 24,
+            "every": [
+              25,
+              80
+            ],
+            "crop": [
+              0,
+              50,
+              128,
+              248
+            ]
+          },
+          "lean": {
+            "folder": "acts/peekEdge/lean",
+            "fps": 24,
+            "every": [
+              14,
+              45
+            ],
+            "crop": [
+              0,
+              50,
+              144,
+              248
+            ]
+          },
+          "lookUp": {
+            "folder": "acts/peekEdge/lookUp",
+            "fps": 24,
+            "every": [
+              18,
+              55
+            ],
+            "crop": [
+              0,
+              42,
+              124,
+              256
+            ]
+          }
+        }
+      }
     },
     "holdEdge": {
       "folder": "holdEdge",
-      "fps": 25.0,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
@@ -1673,10 +2290,92 @@
       ],
       "crop": [
         0,
-        52,
+        50,
         124,
-        224
-      ]
+        226
+      ],
+      "life": {
+        "rest": [
+          0.2,
+          1.8
+        ],
+        "pace": [
+          0.9,
+          1.15
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/holdEdge/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              0,
+              52,
+              124,
+              224
+            ]
+          },
+          "earFlick": {
+            "folder": "acts/holdEdge/earFlick",
+            "fps": 24,
+            "every": [
+              8,
+              24
+            ],
+            "crop": [
+              0,
+              52,
+              134,
+              224
+            ]
+          },
+          "kick": {
+            "folder": "acts/holdEdge/kick",
+            "fps": 24,
+            "every": [
+              25,
+              75
+            ],
+            "crop": [
+              0,
+              52,
+              124,
+              244
+            ]
+          },
+          "lean": {
+            "folder": "acts/holdEdge/lean",
+            "fps": 24,
+            "every": [
+              14,
+              45
+            ],
+            "crop": [
+              0,
+              50,
+              144,
+              226
+            ]
+          },
+          "slip": {
+            "folder": "acts/holdEdge/slip",
+            "fps": 24,
+            "every": [
+              35,
+              110
+            ],
+            "crop": [
+              0,
+              50,
+              124,
+              246
+            ]
+          }
+        }
+      }
     }
   },
   "bridges": {
@@ -2476,7 +3175,8 @@
         242,
         246
       ],
-      "timed": true
+      "timed": true,
+      "keepsSide": true
     },
     "exit:thirsty": {
       "loop": false,
@@ -2493,7 +3193,73 @@
         246
       ],
       "timed": true,
+      "keepsSide": true,
       "reversed": true
+    },
+    "pair:roam>holdBall": {
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.075
+      ],
+      "folder": "bridges/roam-to-holdBall",
+      "fps": 24,
+      "crop": [
+        82,
+        20,
+        268,
+        278
+      ],
+      "timed": true
+    },
+    "enter:back": {
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.075
+      ],
+      "folder": "bridges/enter-back",
+      "fps": 24,
+      "crop": [
+        80,
+        52,
+        256,
+        246
+      ],
+      "timed": true
+    },
+    "exit:back": {
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.075
+      ],
+      "folder": "bridges/enter-back",
+      "fps": 24,
+      "crop": [
+        80,
+        52,
+        256,
+        246
+      ],
+      "timed": true,
+      "reversed": true
+    },
+    "pair:holdBall>kick": {
+      "loop": false,
+      "anchor": [
+        0.5,
+        0.075
+      ],
+      "folder": "bridges/holdBall-to-kick",
+      "fps": 24,
+      "crop": [
+        64,
+        26,
+        304,
+        272
+      ],
+      "timed": true
     }
   },
   "directGroups": [
