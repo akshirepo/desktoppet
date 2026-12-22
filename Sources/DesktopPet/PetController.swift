@@ -47,6 +47,7 @@ final class PetController {
     private var timerFPS = 0
     private var worldTimer: Timer?
     private var lastTick = CACurrentMediaTime()
+    private lazy var freezeWatch = FreezeWatch.ifAskedFor()
     var onRightClick: ((NSEvent, NSView) -> Void)?
     var pressPoint: CGPoint?
     var dragging = false
@@ -336,6 +337,7 @@ final class PetController {
         let gap = now - lastTick
         let dt = min(gap, 0.1)
         lastTick = now
+        freezeWatch?.tick()
         // A tick that came late is a visible hitch (decoding an animation's frames, say).
         if timerFPS > 0, gap > 2.5 / Double(timerFPS), gap < 5 {
             TransitionLog.append("slow tick \(Int(gap * 1000))ms at \(timerFPS)fps state=\(playback.currentState?.rawValue ?? "nil") "
