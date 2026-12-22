@@ -25,6 +25,9 @@ public enum Behavior: String, CaseIterable {
     /// Quiet things it does at home when nobody's around.
     public static let hobbies: Set<Behavior> = [.read, .music, .watchTV, .playBallHome]
 
+    /// Over in a moment. A hobby it was in the middle of goes on afterwards.
+    public static let interludes: Set<Behavior> = [.arrive, .beg, .greet]
+
     /// How hard the behavior works it, for the extra hunger, thirst and energy it costs.
     public var exertion: Exertion {
         switch self {
@@ -59,6 +62,8 @@ public struct BrainConfig {
     public var engagedFor: TimeInterval = 120
     /// Chance it keeps going with the same hobby instead of picking something new, while you're busy.
     public var hobbyStickiness = 0.4
+    /// Back at a hobby after a short interruption, it stays with it at least this long.
+    public var shortestReturn = 15.0
     /// Below this energy it yawns and goes to sleep instead of picking something else.
     public var bedtimeEnergy = 25.0
 
@@ -100,6 +105,8 @@ public final class Brain {
     public private(set) var remaining: TimeInterval = 0
     private var readElapsed: TimeInterval = 0
     private var readRolled = false
+    /// The hobby it was in the middle of when something short came up, and how much of it was left.
+    private var unfinished: (hobby: Behavior, left: TimeInterval)?
     /// True while it sits down to catch its breath after running around.
     public private(set) var catchingBreath = false
 
@@ -183,6 +190,10 @@ public final class Brain {
             }
         }
         guard remaining <= 0 else { return nil }
+        if Behavior.interludes.contains(current), let back = unfinished {
+            interrupt(with: back.hobby, duration: max(back.left, config.shortestReturn))
+            return current
+        }
         if current == .sleep && ctx.needs.energy < config.wakeEnergy {
             remaining = 10
             return nil
@@ -216,6 +227,7 @@ public final class Brain {
 
     private func start(_ next: Behavior, engaged: Bool) -> Behavior {
         current = next
+        unfinished = nil
         catchingBreath = false
         readElapsed = 0
         readRolled = false
@@ -225,6 +237,13 @@ public final class Brain {
     }
 
     public func interrupt(with behavior: Behavior, duration: TimeInterval) {
+        if !Behavior.interludes.contains(behavior) {
+            unfinished = nil
+        } else if Behavior.hobbies.contains(current), current != .playBallHome {
+            unfinished = (current, remaining)
+        } else if !Behavior.interludes.contains(current) {
+            unfinished = nil
+        }
         current = behavior
         catchingBreath = false
         remaining = duration

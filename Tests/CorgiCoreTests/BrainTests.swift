@@ -77,6 +77,34 @@ final class BrainTests: XCTestCase {
         XCTAssertTrue(Behavior.autonomous.contains(b.current))
     }
 
+    func testGoesBackToItsHobbyAfterSomethingShort() {
+        let b = brain()
+        var busy = ctx()
+        busy.secondsSinceInteraction = 600
+        b.interrupt(with: .watchTV, duration: 200)
+        XCTAssertNil(b.update(dt: 50, busy))
+        // You switch Spaces twice in a row: it runs in, and in again.
+        b.interrupt(with: .arrive, duration: .infinity)
+        XCTAssertNil(b.update(dt: 1, busy))
+        b.interrupt(with: .arrive, duration: .infinity)
+        b.finishCurrent()
+        XCTAssertEqual(b.update(dt: 0.1, busy), .watchTV)
+        XCTAssertEqual(b.remaining, 150, accuracy: 1)
+        // Nearly done with it: it still sits down for a little, not for a second.
+        b.interrupt(with: .music, duration: 3)
+        b.interrupt(with: .beg, duration: 5)
+        XCTAssertEqual(b.update(dt: 5, busy), .music)
+        XCTAssertEqual(b.remaining, b.config.shortestReturn)
+    }
+
+    func testAMealIsNotSomethingShort() {
+        let b = brain()
+        b.interrupt(with: .watchTV, duration: 200)
+        b.interrupt(with: .arrive, duration: .infinity)
+        b.interrupt(with: .eat, duration: 9)
+        XCTAssertEqual(b.update(dt: 9, ctx()), .sit)
+    }
+
     func testKeepsSleepingUntilRested() {
         let b = brain()
         b.interrupt(with: .sleep, duration: 1)
