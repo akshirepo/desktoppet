@@ -42,6 +42,8 @@ public final class AnimationPlayback {
 
     private struct Transition {
         let target: AnimState
+        /// What it's changing pose for.
+        var purpose: Behavior?
         var steps: [TransitionStep]
         /// Changes with every step, so a late completion from an earlier step is ignored.
         var token: UInt64
@@ -159,11 +161,17 @@ public final class AnimationPlayback {
     }
 
     /// Show `state` as the looping animation, going through in-between poses when the posture changes.
-    public func update(_ state: AnimState, mode: BodyMode) {
+    /// `purpose` is what it's doing it for. A bridge holds the pet still, which would otherwise read as "stopped" and
+    /// turn it back (run -> sit -> run ...), so it keeps heading where it was going until the purpose changes.
+    public func update(_ state: AnimState, mode: BodyMode, for purpose: Behavior? = nil) {
         reconcile(mode: mode)
         guard reaction == nil else { return }
         if let t = transition {
-            guard t.target != state else { return }
+            if t.target == state {
+                transition?.purpose = purpose
+                return
+            }
+            if let purpose, t.purpose == purpose, holdsGroundedMotion(in: mode) { return }
             // Changed its mind halfway: plan again from the pose on screen.
             transition = nil
         } else if state == currentState {
@@ -178,7 +186,7 @@ public final class AnimationPlayback {
             backend.play(state)
             return
         }
-        transition = Transition(target: state, steps: steps, token: 0, remaining: 0)
+        transition = Transition(target: state, purpose: purpose, steps: steps, token: 0, remaining: 0)
         nextStep(token: 0)
     }
 

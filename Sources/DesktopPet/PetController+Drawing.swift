@@ -106,14 +106,7 @@ extension PetController {
                 say(mood: "refreshed")
             }
         }
-        // A bridge holds the pet still, which would otherwise read as "stopped" and retarget it (run -> sit -> run ...).
-        // Keep heading where it was going unless the behavior itself changed.
-        if let target = playback.transitionTarget, playback.holdsGroundedMotion(in: body.mode),
-           brain.current == transitionBehavior {
-            state = target
-        }
-        if playback.transitionTarget == nil { transitionBehavior = brain.current }
-        playback.update(state, mode: body.mode)
+        playback.update(state, mode: body.mode, for: brain.current)
     }
 }
 #endif

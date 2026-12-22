@@ -292,4 +292,26 @@ final class TransitionTests: XCTestCase {
         XCTAssertNil(p.transitionTarget)
         XCTAssertFalse(p.holdsGroundedMotion(in: .airborne))
     }
+
+    /// Called over while it was already getting up for something else, it used to start begging on the spot: held still
+    /// by the bridge, it looked as if it had arrived.
+    func testHeldStillOnItsWayItKeepsHeadingThereWhateverItWasDoingBefore() throws {
+        let b = TimelineBackend()
+        b.boundary = 0
+        let p = AnimationPlayback(backend: b, graph: TransitionGraph(bridges: ["enter:read", "exit:read", "sit>stand", "enter:roam",
+                                                                             "enter:beg"]))
+        p.update(.sit, mode: .grounded, for: .sit)
+        p.update(.read, mode: .grounded, for: .read)
+        p.update(.roam, mode: .roaming, for: .askCare)
+        XCTAssertTrue(p.holdsGroundedMotion(in: .roaming))
+        p.update(.beg, mode: .roaming, for: .askCare)               // not moving, so it seems to be there
+        XCTAssertEqual(p.transitionTarget, .roam)
+        while p.transitionTarget != nil { try XCTUnwrap(b.bridgeDone.last)() }
+        XCTAssertEqual(p.currentState, .roam)
+        XCTAssertFalse(b.bridges.contains("enter:beg"))
+        p.update(.beg, mode: .roaming, for: .askCare)               // now it is
+        XCTAssertEqual(p.transitionTarget, .beg)
+        p.update(.walk, mode: .roaming, for: .walk)                 // a new purpose turns it round at once
+        XCTAssertEqual(p.transitionTarget, .walk)
+    }
 }

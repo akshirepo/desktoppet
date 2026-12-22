@@ -43,8 +43,6 @@ final class PetController {
     /// When the eating or drinking loop first showed, and when that meal ends.
     var mealStart: CFTimeInterval?
     var mealEnd: CFTimeInterval = 0
-    /// The behavior that started the current transition.
-    var transitionBehavior: Behavior?
     private var timer: Timer?
     private var timerFPS = 0
     private var worldTimer: Timer?
