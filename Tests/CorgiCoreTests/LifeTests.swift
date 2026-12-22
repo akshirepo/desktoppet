@@ -81,6 +81,28 @@ final class LifeTests: XCTestCase {
         XCTAssertEqual(life.round(of: held), held)
     }
 
+    func testABreathGoesInQuickerThanOutAndEndsWhereItBegan() {
+        let lungs = stride(from: 0.0, through: 1, by: 0.01).map(LifeSpec.lungs)
+        XCTAssertEqual(lungs.first, 0)
+        XCTAssertEqual(lungs.last, 0)
+        XCTAssertEqual(lungs.max()!, 1, accuracy: 0.001)
+        XCTAssertLessThan(lungs.firstIndex(of: lungs.max()!)!, 40)
+        // No jump anywhere, so the chest never twitches.
+        XCTAssertLessThan(zip(lungs, lungs.dropFirst()).map { abs($0 - $1) }.max()!, 0.06)
+    }
+
+    func testNotesFloatUpAtNoFixedTime() {
+        var rng = SeededRandom(seed: 9)
+        let notes = PuffSpec(from: [[10, 20]], pictures: ["note.png"], every: [0.5, 1.2])
+        let waits = (0..<20).compactMap { _ in notes.wait(using: &rng) }
+        XCTAssertEqual(waits.count, 20)
+        XCTAssertTrue(waits.allSatisfy { (0.5...1.2).contains($0) })
+        XCTAssertGreaterThan(Set(waits).count, 15)
+        // A sleeper only says where its Zzz come from; a gap that makes no sense sends up nothing.
+        XCTAssertNil(PuffSpec(from: [[10, 20]]).wait(using: &rng))
+        XCTAssertNil(PuffSpec(from: [[10, 20]], pictures: ["note.png"], every: [3, 1]).wait(using: &rng))
+    }
+
     func testAPoseWithNothingToDoJustRepeats() {
         let life = Life(LifeSpec())
         XCTAssertEqual((0..<5).map { _ in life.next() }, Array(repeating: .round, count: 5))

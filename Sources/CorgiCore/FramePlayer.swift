@@ -80,6 +80,9 @@ public final class FramePlayer<Art> {
 
     public var picture: Int? { take.flatMap { $0.reel.pictures.indices.contains(frame) ? $0.reel.pictures[frame] : nil } }
     public var isLooping: Bool { next != nil }
+    /// How far through the current reel it is, 0 to 1.
+    public var progress: Double { take.map { min(1, elapsed / max($0.reel.duration, 0.001)) } ?? 0 }
+    private var elapsed: TimeInterval { (take?.reel.times[..<frame].reduce(0, +) ?? 0) + into }
 
     /// Plays `take`, then whatever `next` gives, for as long as it gives something.
     public func loop(_ take: Take, frame: Int = 0, next: @escaping () -> Take?) {
@@ -148,7 +151,6 @@ public final class FramePlayer<Art> {
     /// Seconds until the loop can be left without a jump (see `LoopBreak`), at the speed it's going now.
     public func timeToBreak(parts: Int) -> TimeInterval? {
         guard isLooping, let reel = take?.reel else { return nil }
-        let elapsed = reel.times[..<frame].reduce(0, +) + into
         return LoopBreak.wait(elapsed: elapsed, reel: reel, parts: parts).map { $0 / max(speed, 0.05) }
     }
 }

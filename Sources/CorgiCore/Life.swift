@@ -15,13 +15,34 @@ public struct LifeSpec: Codable, Equatable {
     public var pace: [Double]?
     /// The poses held inside the loop itself vary in length too (reading, watching TV).
     public var loose: Bool?
+    /// How much taller it gets breathing in: 0.03 for deep sleep, half that awake. It follows the breath in the frames,
+    /// which at the size a pet has on screen is too small to see on its own.
+    public var swell: Double?
     public var acts: [String: ActSpec]?
 
-    public init(rest: [Double]? = nil, pace: [Double]? = nil, loose: Bool? = nil, acts: [String: ActSpec]? = nil) {
+    public init(rest: [Double]? = nil, pace: [Double]? = nil, loose: Bool? = nil, swell: Double? = nil,
+                acts: [String: ActSpec]? = nil) {
         self.rest = rest
         self.pace = pace
         self.loose = loose
+        self.swell = swell
         self.acts = acts
+    }
+
+    /// How full its lungs are this far through a breath, 0 to 1: in over the first third, and slower out again.
+    public static func lungs(at progress: Double) -> Double {
+        let full = 0.36, empty = 0.92
+        switch progress {
+        case ...0, empty...: return 0
+        case ..<full: return (1 - cos(.pi * progress / full)) / 2
+        default: return (1 + cos(.pi * (progress - full) / (empty - full))) / 2
+        }
+    }
+
+    /// A [least, most] pair from a manifest, if it's usable.
+    static func range(_ pair: [Double]?) -> ClosedRange<Double>? {
+        guard let pair, pair.count == 2, pair[0].isFinite, pair[1].isFinite, pair[0] <= pair[1] else { return nil }
+        return pair[0]...pair[1]
     }
 }
 
@@ -40,6 +61,28 @@ public struct ActSpec: Codable, Equatable {
         self.every = every
         self.toward = toward
         self.crop = crop
+    }
+}
+
+/// Small pictures that float up from a pose at random moments, instead of being drawn into its loop.
+public struct PuffSpec: Codable, Equatable {
+    /// Places they start from, in canvas pixels from the top-left, for a pet drawn facing right.
+    public var from: [[Double]]
+    /// PNG files in the pack. None when the app brings the picture, like a sleeping pet's Zzz.
+    public var pictures: [String]?
+    /// Seconds between two of them: [least, most].
+    public var every: [Double]?
+
+    public init(from: [[Double]], pictures: [String]? = nil, every: [Double]? = nil) {
+        self.from = from
+        self.pictures = pictures
+        self.every = every
+    }
+
+    /// The seconds to wait before the next one. Nil when this pose sends up nothing of its own.
+    public func wait(using rng: inout some RandomNumberGenerator) -> TimeInterval? {
+        guard pictures?.isEmpty == false, let range = LifeSpec.range(every) else { return nil }
+        return .random(in: range, using: &rng)
     }
 }
 
@@ -77,7 +120,7 @@ public final class Life {
         last = .rest(0)
         noticed = nil
         for (name, act) in (spec.acts ?? [:]).sorted(by: { $0.key < $1.key }) {
-            let every = Self.range(act.every) ?? 10...20
+            let every = LifeSpec.range(act.every) ?? 10...20
             due[name] = random(every.lowerBound * 0.4...every.upperBound)
         }
     }
@@ -104,7 +147,7 @@ public final class Life {
     public func next(isReady: (String) -> Bool = { _ in true }) -> Beat {
         last = following(isReady)
         if case .act(let name) = last {
-            due[name] = random(Self.range(spec.acts?[name]?.every) ?? 10...20)
+            due[name] = random(LifeSpec.range(spec.acts?[name]?.every) ?? 10...20)
             if spec.acts?[name]?.toward != nil { untilLook = random(Self.lookAgain) }
             if noticed == name { noticed = nil }
         }
@@ -112,7 +155,7 @@ public final class Life {
     }
 
     private func following(_ isReady: (String) -> Bool) -> Beat {
-        let rest = Self.range(spec.rest).flatMap { $0.upperBound > 0 ? $0 : nil }
+        let rest = LifeSpec.range(spec.rest).flatMap { $0.upperBound > 0 ? $0 : nil }
         switch last {
         case .round where rest != nil, .act where rest != nil:
             // A breath out is followed by nothing for a moment.
@@ -129,7 +172,7 @@ public final class Life {
 
     /// One round of the loop, a little slower or quicker than the last.
     public func round(of reel: Reel) -> Reel {
-        let paced = Self.range(spec.pace).map { reel.paced(random($0)) } ?? reel
+        let paced = LifeSpec.range(spec.pace).map { reel.paced(random($0)) } ?? reel
         return spec.loose == true ? loosened(paced) : paced
     }
 
@@ -141,9 +184,4 @@ public final class Life {
     private func loosened(_ reel: Reel) -> Reel { reel.loosened(holdsOf: 4) { random(0.7...1.6) } }
 
     private func random(_ range: ClosedRange<Double>) -> Double { Double.random(in: range, using: &rng) }
-
-    private static func range(_ pair: [Double]?) -> ClosedRange<Double>? {
-        guard let pair, pair.count == 2, pair[0].isFinite, pair[1].isFinite, pair[0] <= pair[1] else { return nil }
-        return pair[0]...pair[1]
-    }
 }

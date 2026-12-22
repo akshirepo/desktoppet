@@ -155,6 +155,13 @@ final class Clip {
         CGRect(x: -layout.anchor.x * size.width, y: -layout.anchor.y * size.height, width: size.width, height: size.height)
     }
 
+    /// A place on the canvas (pixels from its top-left), relative to the feet, facing right.
+    func point(_ place: [Double]) -> CGPoint? {
+        guard place.count == 2 else { return nil }
+        return CGPoint(x: (place[0] - anchor.x * folder.canvas.width) * scale,
+                       y: ((1 - anchor.y) * folder.canvas.height - place[1]) * scale)
+    }
+
     /// What a picture's shadow covers, around the feet, facing right.
     func footing(of picture: Int) -> ClosedRange<CGFloat>? {
         guard folder.footing.indices.contains(picture), let f = folder.footing[picture] else { return nil }

@@ -113,6 +113,8 @@ def check(pack):
         for frame, when in ((paths[0], "start"), (paths[-1], "end")):
             if (when == "start" or name in acts) and difference(frame, rest) > 0:
                 problems.append(f"{name}: doesn't {when} on the first frame of its pose")
+    for name, spec in states.items():
+        problems += [f"{name}: no picture {p}" for p in spec.get("puffs", {}).get("pictures", []) if not (pack / p).is_file()]
     seen = {pack / spec["folder"] for spec in bridges.values() if not spec.get("reversed")}
     for name, spec in bridges.items():
         paths = frames(pack, spec)

@@ -32,6 +32,8 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     func setFacing(right: Bool, animated: Bool, dt: TimeInterval)
     /// How far below its feet the floor it casts a shadow on is. Nil for none.
     func setShadow(drop: CGFloat?)
+    /// Where a pose that says so has things rising from it, like a sleeper's Zzz. Relative to the feet, as it faces now.
+    var puffPoint: CGPoint? { get }
     /// Where a carried ball sits, facing right, relative to the feet.
     var mouthPoint: CGPoint { get }
     /// Height above the feet where speech and thought bubbles start.
@@ -41,6 +43,7 @@ protocol AnimationBackend: AnimationPlaybackBackend {
 extension AnimationBackend {
     func setFacing(right: Bool) { setFacing(right: right, animated: false, dt: 0) }
     var mouthPoint: CGPoint { CGPoint(x: 26, y: 30) }
+    var puffPoint: CGPoint? { nil }
     var bubbleHeight: CGFloat { size.height }
 }
 #endif

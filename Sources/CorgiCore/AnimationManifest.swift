@@ -43,6 +43,8 @@ public struct AnimationSpec: Codable, Equatable {
     public var front: Bool?
     /// What it does besides repeating the loop (see `Life`).
     public var life: LifeSpec?
+    /// What floats up from it: notes from its headphones, or just where its Zzz come from.
+    public var puffs: PuffSpec?
 
     public init(folder: String, fps: Double, loop: Bool, anchor: [Double], posture: Posture? = nil, reversed: Bool? = nil) {
         self.folder = folder

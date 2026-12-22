@@ -59,7 +59,7 @@ final class PetController {
     private var paused = false
     private var screenLocked = false
     private var screensAsleep = false
-    private var lastZzz: CFTimeInterval = 0
+    private var nextZzz: CFTimeInterval = 0
     private var lastSweat: CFTimeInterval = 0
     let home = HomeTracker(clock: SystemClock())
     let hover = HoverPet()
@@ -410,11 +410,12 @@ final class PetController {
             overlays.place(globalFeet: body.position)
             overlays.mirror(backend.spriteNode, globalFeet: body.position, scale: drawScale)
         }
-        if brain.current.countsAsSleep && now - lastZzz > 2 {
-            lastZzz = now
+        if brain.current.countsAsSleep && now > nextZzz {
+            nextZzz = now + .random(in: 1.7...2.9)
             snoreTick.toggle()
             if snoreTick { sounds.play(.snore) }   // every other Zzz, about every 4s
-            Effects.floatDoodle("zzz", fallback: "💤", on: backend.node, height: backend.size.height * 0.8)
+            Effects.floatDoodle("zzz", fallback: "💤", on: backend.node, height: backend.size.height * 0.8,
+                                from: backend.puffPoint)
         }
         if (body.mode == .held || mind.face == .scared) && now - lastSweat > 0.6 {
             lastSweat = now

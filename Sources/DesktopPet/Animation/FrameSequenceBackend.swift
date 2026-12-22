@@ -26,6 +26,10 @@ final class FrameSequenceBackend: AnimationBackend {
     private var turns: [AnimState: Clip] = [:]
     private var acts: [AnimState: [String: Clip]] = [:]
     private var lives: [AnimState: Life] = [:]
+    /// Pictures that float up from a pose, by the file they're in.
+    private var puffArt: [String: SKTexture] = [:]
+    /// Seconds until the next one. Nil in a pose without any.
+    private var untilPuff: TimeInterval?
 
     /// Decoded frames are held to about this much; the loops needed at once (standing, moving, falling, being
     /// picked up) are kept whatever happens.
@@ -39,7 +43,10 @@ final class FrameSequenceBackend: AnimationBackend {
     private var pose: AnimState?
     private var box: CGRect = .zero
     private var motion = BodyMotion()
+    /// How much taller it is than drawn, from the breath it's taking.
+    private var breath: CGFloat = 0
     private var lapTime: TimeInterval = 0
+    private var rng = SystemRandomNumberGenerator()
     var pace = 1.0
 
     private var facingRight = true
@@ -73,6 +80,7 @@ final class FrameSequenceBackend: AnimationBackend {
             folders[spec.folder] = folder
             return Clip(spec: spec, folder: folder, packScale: packScale)
         }
+        var puffArt: [String: SKTexture] = [:]
         var poses: [AnimState: Clip] = [:], acts: [AnimState: [String: Clip]] = [:], lives: [AnimState: Life] = [:]
         for (key, spec) in manifest.states {
             guard let state = AnimState(rawValue: key) else {
@@ -81,6 +89,12 @@ final class FrameSequenceBackend: AnimationBackend {
             }
             guard let pose = clip(spec, for: key) else { continue }
             poses[state] = pose
+            for name in spec.puffs?.pictures ?? [] where puffArt[name] == nil {
+                guard let picture = NSImage(contentsOf: packURL.appendingPathComponent(name)) else { continue }
+                let texture = SKTexture(image: picture)
+                texture.filteringMode = .nearest
+                puffArt[name] = texture
+            }
             guard var life = spec.life else { continue }
             let made = (life.acts ?? [:]).compactMapValues { clip(spec.act($0), for: key) }
             life.acts = life.acts?.filter { made[$0.key] != nil }
@@ -92,6 +106,7 @@ final class FrameSequenceBackend: AnimationBackend {
         if !missing.isEmpty {
             NSLog("DesktopPet: pack has no \(missing.map(\.rawValue).joined(separator: ", ")); using idle for those")
         }
+        self.puffArt = puffArt
         self.poses = poses
         self.acts = acts
         self.lives = lives
@@ -244,6 +259,7 @@ final class FrameSequenceBackend: AnimationBackend {
         self.box = box
         lapTime = 0
         pace = 1
+        untilPuff = pose.flatMap(clip(for:))?.spec.puffs?.wait(using: &rng)
     }
 
     func timeToCycleBoundary(parts: Int) -> TimeInterval? { player.timeToBreak(parts: parts) }
@@ -263,16 +279,50 @@ final class FrameSequenceBackend: AnimationBackend {
                 player.skip()
             }
         }
+        puff(dt)
         lapTime += dt
         player.speed = pace
         player.advance(dt)
+        breathe(dt)
         show()
         // The shadow is under what's drawn, whichever way that faces.
         let feet = shown.flatMap { $0.clip.footing(of: $0.picture) }
         shadow.follow(mirrored ? feet.map { -$0.upperBound ... -$0.lowerBound } : feet, dt: dt)
     }
 
+    /// Its chest goes with the breath that's drawn, and lets go when it does something else halfway through.
+    private func breathe(_ dt: TimeInterval) {
+        var full = 0.0
+        if let pose, let swell = lives[pose]?.spec.swell, let take = player.take, take.art === clip(for: pose),
+           take.reel.pictures.count > 1 {
+            full = min(max(swell, 0), 0.1) * LifeSpec.lungs(at: player.progress)
+        }
+        breath += (full - breath) * min(1, dt * 12)
+        if abs(breath) < 0.0004 { breath = 0 }
+    }
+
     func setShadow(drop: CGFloat?) { shadow.drop = drop }
+
+    // MARK: Floating up
+
+    var puffPoint: CGPoint? {
+        guard let clip = pose.flatMap(clip(for:)), let place = clip.spec.puffs?.from.randomElement(),
+              let point = clip.point(place) else { return nil }
+        return facingRight ? point : CGPoint(x: -point.x, y: point.y)
+    }
+
+    /// Sends up the next note when it's time. It never turns with the pet, so it's never drawn backwards.
+    private func puff(_ dt: TimeInterval) {
+        guard let left = untilPuff, let clip = pose.flatMap(clip(for:)), let puffs = clip.spec.puffs else { return }
+        untilPuff = left - dt
+        guard left <= dt else { return }
+        untilPuff = puffs.wait(using: &rng)
+        guard let texture = puffs.pictures?.randomElement().flatMap({ puffArt[$0] }), let start = puffPoint else { return }
+        let size = texture.size()
+        let sprite = SKSpriteNode(texture: texture, size: CGSize(width: size.width * clip.scale, height: size.height * clip.scale))
+        sprite.position = start
+        Effects.drift(sprite, on: node)
+    }
 
     // MARK: Turning round
 
@@ -324,8 +374,8 @@ final class FrameSequenceBackend: AnimationBackend {
             let x = cos(turnAngle)
             turn = abs(x) < 0.06 ? (facingRight ? 0.06 : -0.06) : x
         }
-        sprite.xScale = turn * motion.widen
-        sprite.yScale = motion.stretch * lapping
+        sprite.xScale = turn * motion.widen * (1 + breath * 0.4)
+        sprite.yScale = motion.stretch * lapping * (1 + breath)
         sprite.zRotation = motion.angle
         // Turned around a point above the feet, the feet move.
         sprite.position = CGPoint(x: motion.pivot * sin(motion.angle),
