@@ -22,10 +22,11 @@ extension PetController {
         }
     }
 
+    private func hearts(_ count: Int) {
+        Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: count)
+    }
+
     private func celebrate(_ moment: Moment) {
-        let hearts = { [backend] (count: Int) in
-            Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: count)
-        }
         switch moment {
         case .welcome(let mood):
             sounds.play(.happy)
@@ -47,16 +48,21 @@ extension PetController {
 
     /// It came over to your cursor for something: once it's there it says what, and keeps saying it.
     func updateVisit(now: CFTimeInterval) {
-        guard brain.current == .askCare, let errand = mind.errand, executor.isVisiting, now - (lastVisitBubble ?? -10) > 3.2 else { return }
-        let first = lastVisitBubble == nil
+        guard brain.current == .askCare, let errand = mind.errand, executor.isVisiting else { return }
+        let first = lastVisitBubble == nil || visitErrand != errand
+        guard first || now - (lastVisitBubble ?? 0) > 3.2 else { return }
         lastVisitBubble = now
+        visitErrand = errand
         if first { sounds.play(petSound) }
         switch errand {
         case .need(let need):
             if first { visitLine = nextLine(askingFor: need) }
             ask(for: need, visitLine)
         case .signIn(let stage):
-            if first { visitLine = speech?.line(for: SignInReminder.mood(for: stage), pet: character) }
+            if first {
+                visitLine = speech?.line(for: SignInReminder.mood(for: stage), pet: character)
+                if stage == .back { hearts(3) }
+            }
             if let line = signInLine(stage, visitLine) { say(line) }
         }
     }

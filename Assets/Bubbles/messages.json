@@ -442,6 +442,23 @@
         "Oh no, {name} ran out",
         "{name} ran out. Sign in?"
       ]
+    },
+    {
+      "id": "signInBack",
+      "label": "Signed in again",
+      "icon": "hearts",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "{name} is back! Yay!",
+        "Woof! {name} is back!"
+      ],
+      "sheep": [
+        "Yay, {name} is back ♡",
+        "{name} is back! Phew ♡"
+      ]
     }
   ],
   "presentation": {

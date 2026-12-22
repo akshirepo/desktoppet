@@ -74,8 +74,11 @@ public final class PetMind {
     public var signIn = SignInReminder()
     /// What it came over for, while `brain.current == .askCare`.
     public private(set) var errand: Errand?
-    /// Your sign-in has run out, and it's telling you with a fright on its face.
-    public var isAlarmed: Bool { errand == .signIn(.over) || callingOut?.stage == .over }
+    /// The face that goes with what it's telling you: scared when your sign-in has run out, happy when it's back.
+    public var face: AnimState? {
+        if case .signIn(let stage)? = errand { return SignInReminder.face(for: stage) }
+        return callingOut.flatMap { SignInReminder.face(for: $0.stage) }
+    }
     /// What it came over to ask for.
     public var askingFor: Need? { if case .need(let n)? = errand { return n } else { return nil } }
     /// The screen is locked or asleep and nobody can see it: it rests, and a visit under way is off.
@@ -240,6 +243,12 @@ public final class PetMind {
     /// the same as being ignored.
     private func updateVisit(_ s: Senses, _ now: Date) {
         guard brain.current == .askCare, let errand else { return }
+        // You signed in while it stood there telling you to: it cheers up on the spot.
+        if case .signIn(let stage) = errand, stage != .back, signIn.due(at: now) == .back {
+            self.errand = .signIn(.back)
+            brain.extend(to: visitSeconds)
+            return
+        }
         if s.hush {
             endErrand()
         } else if !s.onItsWay {

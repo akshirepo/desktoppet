@@ -290,7 +290,7 @@ final class PetMindTests: XCTestCase {
 
     private func signedIn(for minutes: Double) -> PetMind {
         let m = mind()
-        m.signIn.see(expires: clock.now + minutes * 60)
+        m.signIn.see(expires: clock.now + minutes * 60, at: clock.now)
         return m
     }
 
@@ -308,19 +308,49 @@ final class PetMindTests: XCTestCase {
         XCTAssertTrue(run(m, 6 * 60).contains(.begin(.askCare)))        // and once more when it's close
     }
 
-    func testItIsAlarmedOnlyOnceYourSignInHasRunOut() {
+    func testItIsScaredOnlyOnceYourSignInHasRunOut() {
         let m = signedIn(for: 2)
         run(m, 3)
         XCTAssertEqual(m.errand, .signIn(.last))
-        XCTAssertFalse(m.isAlarmed)
+        XCTAssertNil(m.face)
         run(m, 60)
         senses.mode = .grounded
         XCTAssertTrue(run(m, 60).contains(.begin(.askCare)))
         XCTAssertEqual(m.errand, .signIn(.over))
-        XCTAssertTrue(m.isAlarmed)
+        XCTAssertEqual(m.face, .scared)
         run(m, 20)
-        XCTAssertFalse(m.isAlarmed)
+        XCTAssertNil(m.face)
         XCTAssertFalse(run(m, 5 * 60).contains(.begin(.askCare)))       // once is enough
+    }
+
+    func testItComesOverHappyWhenYouAreSignedInAgain() {
+        let m = signedIn(for: 1)
+        run(m, 5 * 60)
+        XCTAssertNil(m.errand)
+        m.signIn.see(expires: clock.now + 20 * 3600, at: clock.now)
+        senses.mode = .grounded
+        XCTAssertEqual(run(m, 3), [.begin(.askCare)])
+        XCTAssertEqual(m.errand, .signIn(.back))
+        XCTAssertEqual(m.face, .happy)
+        run(m, 30)
+        XCTAssertNil(m.face)
+        XCTAssertFalse(run(m, 5 * 60).contains(.begin(.askCare)))
+    }
+
+    /// Scared by your cursor when you sign in: it changes its face there and then, and stays to say so.
+    func testItCheersUpOnTheSpotWhenYouSignIn() {
+        let m = signedIn(for: 0)
+        run(m, 10)
+        XCTAssertEqual(m.face, .scared)
+        m.signIn.see(expires: clock.now + 20 * 3600, at: clock.now)
+        XCTAssertEqual(run(m, 1), [])
+        XCTAssertEqual(m.face, .happy)
+        run(m, 12)
+        XCTAssertEqual(m.errand, .signIn(.back))
+        run(m, 5)
+        XCTAssertNil(m.errand)
+        senses.mode = .grounded
+        XCTAssertFalse(run(m, 5 * 60).contains(.begin(.askCare)))
     }
 
     func testAClickOnTheReminderIsHeard() {

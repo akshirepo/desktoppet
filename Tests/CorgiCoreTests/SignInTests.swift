@@ -48,7 +48,7 @@ final class SignInTests: XCTestCase {
 
     func testTellsEachStageOnceAndSkipsTheOnesThatPassed() {
         var r = SignInReminder()
-        r.see(expires: end)
+        r.see(expires: end, at: end - 20 * 3600)
         XCTAssertNil(r.due(at: end - 31 * 60))
         XCTAssertEqual(r.due(at: end - 30 * 60), .soon)
         r.tell(.soon, at: end - 30 * 60)
@@ -61,35 +61,68 @@ final class SignInTests: XCTestCase {
         XCTAssertNil(r.due(at: end + 60))
 
         var late = SignInReminder()
-        late.see(expires: end)
+        late.see(expires: end, at: end - 20 * 3600)
         XCTAssertEqual(late.due(at: end - 5 * 60), .last)
         XCTAssertNil(late.due(at: end + 13 * 3600))             // old news
     }
 
     func testSigningInAgainStartsOver() {
         var r = SignInReminder()
-        r.see(expires: end)
+        r.see(expires: end, at: end - 20 * 3600)
         r.tell(.last, at: end - 90)
-        r.see(expires: end)                                     // the same certificate, looked at again
+        r.see(expires: end, at: end - 80)                       // the same certificate, looked at again
+        r.see(expires: nil, at: end - 70)                       // gone for a moment, and back unchanged
+        r.see(expires: end, at: end - 60)
         XCTAssertNil(r.due(at: end - 60))
-        r.see(expires: end + 20 * 3600)
+        let next = end + 20 * 3600
+        r.see(expires: next, at: end - 50)
+        r.tell(.back, at: end - 40)
         XCTAssertNil(r.due(at: end))
-        XCTAssertEqual(r.due(at: end + 20 * 3600 - 60), .last)
+        XCTAssertEqual(r.due(at: next - 60), .last)
     }
 
-    /// Losing sight of the certificate for a moment starts over too.
+    func testItsBackAfterItRanOutOrWasAboutTo() {
+        let next = end + 20 * 3600
+        // It ran out, and signing in took the old certificate away first.
+        var r = SignInReminder()
+        r.see(expires: end, at: end - 3600)
+        r.tell(.over, at: end + 60)
+        r.see(expires: nil, at: end + 100)
+        XCTAssertNil(r.due(at: end + 100))
+        r.see(expires: next, at: end + 120)
+        XCTAssertEqual(r.due(at: end + 125), .back)
+        r.tell(.back, at: end + 130)
+        XCTAssertNil(r.due(at: end + 135))
+        // You signed in because it warned you.
+        var warned = SignInReminder()
+        warned.see(expires: end, at: end - 3600)
+        warned.tell(.soon, at: end - 1700)
+        warned.see(expires: next, at: end - 1600)
+        XCTAssertEqual(warned.due(at: end - 1600), .back)
+        XCTAssertNil(warned.due(at: end - 900))                 // no longer news
+    }
+
+    func testSigningInEarlyOrForTheFirstTimeIsNoNews() {
+        var early = SignInReminder()
+        early.see(expires: end, at: end - 20 * 3600)
+        early.see(expires: end + 3600, at: end - 19 * 3600)
+        XCTAssertNil(early.due(at: end - 19 * 3600))
+        var first = SignInReminder()
+        first.see(expires: nil, at: end - 3600)
+        first.see(expires: end, at: end - 3500)
+        XCTAssertNil(first.due(at: end - 3500))
+    }
+
     func testActingItOutDoesNotUseUpTheRealReminders() {
         var r = SignInReminder()
-        r.see(expires: end)
+        r.see(expires: end, at: end - 20 * 3600)
         r.tell(.over, at: end - 18 * 3600)
+        r.tell(.back, at: end - 18 * 3600)
         XCTAssertEqual(r.due(at: end - 30 * 60), .soon)
         r.tell(.over, at: end - 30 * 60)
         XCTAssertEqual(r.due(at: end - 10 * 60), .last)
         r.tell(.over, at: end)
         XCTAssertNil(r.due(at: end + 60))
-        r.see(expires: nil)
-        r.see(expires: end)
-        XCTAssertEqual(r.due(at: end - 30 * 60), .soon)
     }
 
     func testMinutesCanBeChanged() {
@@ -112,7 +145,7 @@ final class SignInTests: XCTestCase {
     func testBothPetsHaveWordsForItThatFitABubble() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Assets/Bubbles/messages.json")
         var lib = try SpeechLibrary(data: Data(contentsOf: url))
-        for stage in [SignInReminder.Stage.soon, .last, .over] {
+        for stage in [SignInReminder.Stage.soon, .last, .over, .back] {
             for pet in Character.allCases {
                 for _ in 0..<4 {
                     let line = try XCTUnwrap(lib.line(for: SignInReminder.mood(for: stage), pet: pet)).filled(["name": "Office", "time": "30 min"])

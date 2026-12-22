@@ -5,18 +5,15 @@ import CorgiCore
 /// Debug: acts something out on request (SIGUSR2), so it can be watched without waiting for it.
 extension PetController {
     /// Debug (SIGUSR2): "peek" puts it down at an outer screen edge, "cross" walks it over to the next display,
-    /// "check" checks for updates without the dialog, "signin" is the reminder that a sign-in is ending and "signout" that it has, anything else is a care visit.
+    /// "check" checks for updates without the dialog, "ending", "ended" and "back" are the three visits about a sign-in, anything else is a care visit.
     func replay(_ what: String) {
         switch what {
         case "peek": replayPeek()
         case "cross": replayCross()
         case "check": onCheckForUpdates?()
-        case "signin":
-            mind.wake()
-            perform(mind.visit(.signIn(.soon)))
-        case "signout":
-            mind.wake()
-            perform(mind.visit(.signIn(.over)))
+        case "ending": replaySignIn(.soon)
+        case "ended": replaySignIn(.over)
+        case "back": replaySignIn(.back)
         default: replayCareVisit()
         }
     }
@@ -51,6 +48,12 @@ extension PetController {
         brain.interrupt(with: .walk, duration: 30)
         beginBehavior(.walk)
         executor.targetX = floor.clampX(body.position.x) + (floor.minX > body.position.x ? 260 : -260)
+    }
+
+    private func replaySignIn(_ stage: SignInReminder.Stage) {
+        guard peek == nil, body.mode != .held else { return }
+        mind.wake()
+        perform(mind.visit(.signIn(stage)))
     }
 
     /// Comes over to the cursor asking for food and, a moment later, gets it, as if clicked.

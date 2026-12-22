@@ -84,6 +84,8 @@ final class PetController {
     /// What it says on this visit, and when it last said it.
     var visitLine: SpeechLibrary.Line?
     var lastVisitBubble: CFTimeInterval?
+    /// What that was about. It can change while it's there: you signed in, say.
+    var visitErrand: PetMind.Errand?
 
     init(needs: NeedsEngine, backend: AnimationBackend) {
         mind = PetMind(needs: needs)
@@ -406,7 +408,7 @@ final class PetController {
             if snoreTick { sounds.play(.snore) }   // every other Zzz, about every 4s
             Effects.floatDoodle("zzz", fallback: "💤", on: backend.node, height: backend.size.height * 0.8)
         }
-        if (body.mode == .held || mind.isAlarmed) && now - lastSweat > 0.6 {
+        if (body.mode == .held || mind.face == .scared) && now - lastSweat > 0.6 {
             lastSweat = now
             Effects.floatDoodle("sweat-drops", fallback: "💦", on: backend.node, height: backend.size.height * 0.9)
         }

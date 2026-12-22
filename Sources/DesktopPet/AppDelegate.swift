@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         checkSignIn()
-        signInTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.checkSignIn() }
+        signInTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.checkSignIn() }
 
         save()
         saveTimer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(saveTimerFired),
@@ -153,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = SignInConfig.load(from: StateStore.defaultDirectory)
         controller.signInName = config?.name
         controller.mind.signIn.setMinutes(config?.minutes)
-        controller.mind.signIn.see(expires: config?.expiry())
+        controller.mind.signIn.see(expires: config?.expiry(), at: Date())
         showBadges()
     }
 

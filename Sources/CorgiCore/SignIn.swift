@@ -74,10 +74,11 @@ public enum SSHCertificate {
     }
 }
 
-/// When to say that a sign-in is about to end: once ahead of time, once more when it's close, and once if it's over.
+/// When to say something about a sign-in: once ahead of its end, once more when that's close, once when it's over, and
+/// once when you've signed in again after any of those.
 public struct SignInReminder: Equatable {
     public enum Stage: Int, Comparable {
-        case soon, last, over
+        case soon, last, over, back
         public static func < (a: Stage, b: Stage) -> Bool { a.rawValue < b.rawValue }
     }
 
@@ -85,16 +86,23 @@ public struct SignInReminder: Equatable {
     public var last: TimeInterval = 10 * 60
     /// Over for longer than this it's old news (a weekend, say).
     public var oldNews: TimeInterval = 12 * 3600
+    /// So is being back, sooner: after a long call you know that you signed in before it.
+    public var backNews: TimeInterval = 10 * 60
 
     public private(set) var expires: Date?
+    /// The end of the last certificate seen, also while there is none: signing in can take the old one away first.
+    private var lastEnd: Date?
     private var told: Stage?
+    private var backSince: Date?
 
     public init() {}
 
-    /// What the certificate says now. A new end date means you've signed in again, so it starts over.
-    public mutating func see(expires: Date?) {
-        guard expires != self.expires else { return }
+    /// What the certificate says now. A later end means you've signed in again.
+    public mutating func see(expires: Date?, at now: Date) {
         self.expires = expires
+        guard let expires, expires != lastEnd else { return }
+        if let lastEnd, expires > now, lastEnd <= now || told != nil { backSince = now }
+        lastEnd = expires
         told = nil
     }
 
@@ -104,6 +112,7 @@ public struct SignInReminder: Equatable {
         last = TimeInterval((given.count > 1 ? given[1] : 0) * 60)
     }
 
+    /// How close the end is.
     public func stage(at now: Date) -> Stage? {
         guard let left = expires?.timeIntervalSince(now), left > -oldNews else { return nil }
         return left <= 0 ? .over : left <= last ? .last : left <= soon ? .soon : nil
@@ -111,13 +120,17 @@ public struct SignInReminder: Equatable {
 
     /// What it hasn't told you yet. Only the latest: with five minutes left, the half-hour warning is no use.
     public func due(at now: Date) -> Stage? {
-        guard let stage = stage(at: now), told.map({ stage > $0 }) ?? true else { return nil }
-        return stage
+        guard let stage = stage(at: now) else {
+            guard expires != nil, let backSince, now.timeIntervalSince(backSince) < backNews else { return nil }
+            return .back
+        }
+        return told.map { stage > $0 } ?? true ? stage : nil
     }
 
     /// You've heard it. Acting it out ahead of time (the debug replay) doesn't count, or the real one would be skipped.
     public mutating func tell(_ stage: Stage, at now: Date) {
-        guard let real = self.stage(at: now) else { return }
+        if stage == .back { backSince = nil }
+        guard stage != .back, let real = self.stage(at: now) else { return }
         told = max(told ?? .soon, min(stage, real))
     }
 
@@ -133,6 +146,16 @@ public struct SignInReminder: Equatable {
         case .soon: return "signInSoon"
         case .last: return "signInLast"
         case .over: return "signInOver"
+        case .back: return "signInBack"
+        }
+    }
+
+    /// The face it tells you with. Nil is its usual hopeful one.
+    public static func face(for stage: Stage) -> AnimState? {
+        switch stage {
+        case .soon, .last: return nil
+        case .over: return .scared
+        case .back: return .happy
         }
     }
 }
