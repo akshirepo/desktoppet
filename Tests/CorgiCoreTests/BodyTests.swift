@@ -133,4 +133,16 @@ final class BodyTests: XCTestCase {
         XCTAssertEqual(body.mode, .grounded)
         XCTAssertEqual(body.standingOn?.kind, .ground(screen: 0))
     }
+
+    func testLooksAtTheCursorWithoutTurningToAndFroUnderIt() {
+        let body = Body(position: CGPoint(x: 500, y: 100))
+        body.face(toward: 200)
+        XCTAssertFalse(body.facingRight)
+        for x: CGFloat in [495, 505, 498, 512] {
+            body.face(toward: x)
+            XCTAssertFalse(body.facingRight)
+        }
+        body.face(toward: 540)
+        XCTAssertTrue(body.facingRight)
+    }
 }

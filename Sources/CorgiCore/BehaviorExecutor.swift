@@ -90,7 +90,7 @@ public final class BehaviorExecutor {
                 }
             }
         case .greet:
-            body.face(right: cursor.x >= body.position.x)
+            body.face(toward: cursor.x)
         case .zoomies:
             zoomDirection = random() < 0.5 ? -1 : 1
         case .chaseMe, .ballChase, .askCare:
@@ -199,7 +199,7 @@ public final class BehaviorExecutor {
                 body.walk(direction: dx, speed: body.config.runSpeed)
             } else {
                 body.stop()
-                body.face(right: dx >= 0)
+                body.face(toward: cursor.x)
             }
         default:
             body.stop()
@@ -346,7 +346,7 @@ public final class BehaviorExecutor {
         lastCursor = cursor
         if isVisiting {
             body.hover()
-            body.face(right: cursor.x >= body.position.x)
+            body.face(toward: cursor.x)
             let far = hypot(cursor.x - body.position.x, cursor.y - body.position.y) > visitReach
             if far && stillSteps >= Self.stoppedSteps { isVisiting = false }
         } else {
@@ -366,7 +366,7 @@ public final class BehaviorExecutor {
         // It glides on a little after it stops, and still has to stay clear of the cursor.
         if target == goal && hypot(target.x - body.position.x, target.y - body.position.y) < followDistance + body.glide {
             body.hover()
-            body.face(right: cursor.x >= body.position.x)
+            body.face(toward: cursor.x)
             return true
         }
         body.roam(toward: target, speed: body.config.runSpeed)

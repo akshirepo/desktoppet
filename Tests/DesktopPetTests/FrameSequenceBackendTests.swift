@@ -138,6 +138,27 @@ final class FrameSequenceBackendTests: XCTestCase {
 
     /// Frames are kept in memory cut down to the manifest's crop box. Drawn, they must be pixel for pixel where the
     /// full canvas would put them, and the pose must measure the same.
+    /// The cursor goes from one side of it to the other while it asks for water: the bowl stays where it is.
+    func testTheWaterBowlDoesNotChangeSides() throws {
+        let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/SheepPack"))
+        let driver = Ticker(backend: backend)
+        backend.play(.idle)
+        backend.setFacing(right: true)
+        XCTAssertNotNil(backend.playBridge("enter:thirsty") {})
+        backend.setFacing(right: false)                       // as it starts, it can still pick its side
+        driver.advance(0.1)
+        XCTAssertLessThan(backend.spriteNode.xScale, 0)
+        backend.setFacing(right: true)
+        backend.play(.thirsty)
+        backend.setFacing(right: true)
+        driver.advance(0.1)
+        XCTAssertLessThan(backend.spriteNode.xScale, 0)
+        backend.play(.idle)
+        backend.setFacing(right: true)
+        driver.advance(0.1)
+        XCTAssertGreaterThan(backend.spriteNode.xScale, 0)
+    }
+
     /// The ball the app throws is on screen until the one in the catch is, and never both.
     func testTheCaughtBallIsTakenOverByTheDrawnOne() throws {
         let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/SheepPack"))

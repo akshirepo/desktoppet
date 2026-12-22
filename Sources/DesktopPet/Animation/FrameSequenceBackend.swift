@@ -48,6 +48,8 @@ final class FrameSequenceBackend: AnimationBackend {
     /// How much taller it is than drawn, from the breath it's taking.
     private var breath: CGFloat = 0
     private var lapTime: TimeInterval = 0
+    /// It has taken the side it keeps for as long as it's in poses that say so.
+    private var onItsSide = false
     private var rng = SystemRandomNumberGenerator()
     var pace = 1.0
 
@@ -360,6 +362,9 @@ final class FrameSequenceBackend: AnimationBackend {
     /// Turns to face the other way. Animated, it turns round the way it's drawn, or for a pose without that it squashes
     /// flat and opens out again like a card. A turn reversed halfway just turns back.
     func setFacing(right: Bool, animated: Bool, dt: TimeInterval) {
+        let keeps = player.take?.art.spec.keepsSide == true
+        if keeps && onItsSide { return }
+        onItsSide = keeps
         facingRight = right
         let target: CGFloat = right ? 0 : .pi
         guard turnAngle != target else { return }

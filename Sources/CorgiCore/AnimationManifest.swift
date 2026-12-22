@@ -41,6 +41,8 @@ public struct AnimationSpec: Codable, Equatable {
     public var timed: Bool?
     /// Seen from the front or the back, it looks the same facing either way, so it needs no turning round.
     public var front: Bool?
+    /// Drawn with something beside it, like its water bowl, that can't change sides: it turns round after.
+    public var keepsSide: Bool?
     /// What it does besides repeating the loop (see `Life`).
     public var life: LifeSpec?
     /// What floats up from it: notes from its headphones, or just where its Zzz come from.
@@ -61,6 +63,7 @@ public struct AnimationSpec: Codable, Equatable {
         spec.scale = scale
         spec.crop = act.crop
         spec.front = front
+        spec.keepsSide = keepsSide
         return spec
     }
 }

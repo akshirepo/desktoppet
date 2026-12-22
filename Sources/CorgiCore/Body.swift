@@ -11,6 +11,8 @@ public struct BodyConfig {
     public var maxJumpAcross: CGFloat = 520
     public var jumpClearance: CGFloat = 50
     public var maxFallSpeed: CGFloat = 1800
+    /// Something this close to straight above or below it is on neither side.
+    public var facingSlack: CGFloat = 24
     /// A pet falling with no floor below is put on the closest one after this many seconds.
     public var maxAdrift: CGFloat = 3
     /// Top speed when floating down gently after roaming.
@@ -83,6 +85,12 @@ public final class Body {
     public func stop() { walkVelocity = 0 }
 
     public func face(right: Bool) { facingRight = right }
+
+    /// Turns to look at something at `x`. Right above or below it, either way is fine, so it stays as it is and
+    /// doesn't turn to and fro with every little move.
+    public func face(toward x: CGFloat) {
+        if abs(x - position.x) > config.facingSlack { facingRight = x > position.x }
+    }
 
     public func jump(to target: CGPoint) {
         guard mode == .grounded else { return }
