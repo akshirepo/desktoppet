@@ -35,8 +35,13 @@ final class FilmTests: XCTestCase {
             ("music", { $0.pose(.sit, 1); $0.pose(.music, 30); $0.pose(.sit, 2) }),
             ("read", { $0.pose(.sit, 1); $0.pose(.read, 30); $0.pose(.sit, 2) }),
             ("watch", { $0.pose(.sit, 1); $0.pose(.watch, 40); $0.pose(.sit, 2) }),
-            ("ask", { $0.pose(.sit, 1); $0.pose(.beg, 4); $0.pose(.sit, 2); $0.pose(.wave, 3); $0.pose(.idle, 2) }),
-            ("eat", { $0.pose(.idle, 1); $0.pose(.eat, 3); $0.pose(.idle, 1); $0.pose(.drink, 3); $0.pose(.sit, 1) }),
+            ("ask", { $0.pose(.sit, 1); $0.pose(.beg, 14); $0.pose(.sit, 2); $0.pose(.wave, 3); $0.pose(.idle, 2) }),
+            ("eat", { $0.pose(.idle, 1); $0.pose(.eat, 3.7); $0.pose(.eatHalf, 2.7); $0.pose(.eatEmpty, 3.6); $0.pose(.idle, 1) }),
+            ("drink", { $0.pose(.sit, 1); $0.pose(.drink, 2.8); $0.pose(.drinkHalf, 1.8); $0.pose(.drinkEmpty, 2.4)
+                        $0.pose(.refreshed, 2); $0.pose(.sit, 1) }),
+            ("thirsty", { $0.pose(.idle, 1); $0.pose(.thirsty, 24); $0.pose(.idle, 1) }),
+            ("happy", { $0.pose(.sit, 1); $0.pose(.happy, 12); $0.pose(.sit, 1) }),
+            ("kick", { $0.pose(.idle, 1); $0.pose(.kick, 30); $0.pose(.idle, 1) }),
             ("walk", { set in
                 set.pose(.idle, 1)
                 set.walk(1, speed: 70, 2.5)
