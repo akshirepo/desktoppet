@@ -1,5 +1,6 @@
 #if canImport(AppKit)
 import Foundation
+import QuartzCore
 
 /// Appends routing decisions to ~/Library/Logs/DesktopPet/transitions.log so cuts and loops can be
 /// spotted from normal use. Rolls over to transitions.old.log at 1 MB.
@@ -13,6 +14,15 @@ enum TransitionLog {
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return f
     }()
+
+    /// Asks the system for something and says so when the answer kept the pet waiting long enough to see it freeze.
+    static func timed<T>(_ what: String, _ ask: () -> T) -> T {
+        let start = CACurrentMediaTime()
+        let answer = ask()
+        let took = CACurrentMediaTime() - start
+        if took > 0.05 { append("waited \(Int(took * 1000))ms for \(what)") }
+        return answer
+    }
 
     static func append(_ line: String) {
         let text = "\(stamp.string(from: Date())) \(line)\n"

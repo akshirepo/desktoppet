@@ -201,7 +201,7 @@ final class PetController {
 
     /// The Dock can change the visible area without changing a screen's physical frame.
     func refreshScreenBounds() {
-        let frames = NSScreen.screens.map(\.visibleFrame)
+        let frames = TransitionLog.timed("the screens") { NSScreen.screens.map(\.visibleFrame) }
         guard frames != world.screens else { return }
         if peek != nil { endPeek(reason: "screens changed") }
         world.setScreens(frames, fullFrames: NSScreen.screens.map(\.frame))
@@ -217,7 +217,7 @@ final class PetController {
 
     func refreshWorld() {
         refreshScreenBounds()
-        let update = world.refresh()
+        let update = TransitionLog.timed("the windows") { world.refresh() }
         if body.mode == .clinging {
             if body.followCling(world) == .startedFalling { fell() }
         } else if body.apply(update) == .startedFalling {
@@ -225,7 +225,7 @@ final class PetController {
         }
         clampBody()
         sounds.muted = calls.inCall
-        idleSeconds = userIdleSeconds
+        idleSeconds = TransitionLog.timed("the idle time") { userIdleSeconds }
         fullScreen = isFullScreen(frontWindow: world.windows.first?.frame, screenFrames: NSScreen.screens.map(\.frame))
     }
 
@@ -245,7 +245,7 @@ final class PetController {
     /// so instead of just being there it runs in from the side the old Space slid off to.
     private func spaceChanged() {
         let before = spaces
-        spaces = Spaces.current()
+        spaces = TransitionLog.timed("the desktops", Spaces.current)
         defer { refreshWorld() }
         guard let i = world.display(at: body.position), NSScreen.screens.indices.contains(i),
               let floor = world.ground(of: i) else { return }
