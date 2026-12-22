@@ -74,8 +74,9 @@ extension PetController {
         if (body.mode == .grounded || body.mode == .roaming), brain.current == .askCare && !body.isMoving {
             state = mind.askingFor == .thirst ? .thirsty : .beg   // asking nicely
         }
-        // All the way over, not only once it's there.
-        if (body.mode == .grounded || body.mode == .roaming), let face = mind.face { state = face }
+        // All the way over, not only once it's there. On its feet it walks over first, though: happy is a pose.
+        if body.mode == .grounded || body.mode == .roaming, let face = mind.face,
+           face != .happy || body.mode == .roaming || !body.isMoving { state = face }
         // Coming down after floating by the cursor is something it does, not a fall: no flailing.
         if body.isFloatingDown { state = ignoredFloat ? .roam : .happy }
         if body.mode == .grounded && brain.current == .beg && needs.state.thirst < needs.state.hunger { state = .thirsty }
