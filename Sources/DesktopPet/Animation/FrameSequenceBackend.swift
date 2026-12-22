@@ -13,6 +13,8 @@ private final class FrameFolder {
     /// The part of the canvas that's kept (see `FrameLayout`).
     let crop: CGRect
     var textures: [SKTexture]?
+    /// Which picture each frame shows, for the loaded textures.
+    private(set) var pictures: [Int] = []
 
     init?(pack: URL, spec: AnimationSpec) {
         let dir = pack.appendingPathComponent(spec.folder).resolvingSymlinksInPath()
@@ -77,6 +79,7 @@ private final class FrameFolder {
         let made = decoded.images.map { SKTexture(cgImage: $0) }
         let frames = decoded.index.map { made[$0] }
         textures = frames
+        pictures = decoded.index
         bytes = decoded.images.count * Int(crop.width) * Int(crop.height) * 4
         return frames
     }
@@ -127,6 +130,7 @@ final class FrameSequenceBackend: AnimationBackend {
     private var loopCycle: TimeInterval = 0
     private var loopState: AnimState?
     private var loopFrameCount: Int?
+    private var loopPictures: [Int] = []
 
     init(packURL: URL) throws {
         let manifest = try AnimationManifest.load(from: packURL.appendingPathComponent("manifest.json"))
@@ -326,6 +330,7 @@ final class FrameSequenceBackend: AnimationBackend {
             loopCycle = entry.spec.loop ? duration : 0
             loopState = state
             loopFrameCount = all.count
+            loopPictures = entry.frames.pictures
         }
         if once { loopState = nil; loopFrameCount = nil }
         if state?.base == .drink && !once {
@@ -337,10 +342,9 @@ final class FrameSequenceBackend: AnimationBackend {
     }
 
     func timeToCycleBoundary(parts: Int) -> TimeInterval? {
-        guard loopCycle > 0, parts > 0 else { return nil }
-        let part = loopCycle / Double(parts)
-        let left = part - (CACurrentMediaTime() - loopStart).truncatingRemainder(dividingBy: part)
-        return left < 0.02 ? 0 : left
+        guard loopCycle > 0, !loopPictures.isEmpty else { return nil }
+        return LoopBreak.wait(elapsed: CACurrentMediaTime() - loopStart, pictures: loopPictures,
+                              frameDuration: loopCycle / Double(loopPictures.count), parts: parts)
     }
 
     /// Turns to face the other way. Animated, it squashes flat and opens out again over `turnSeconds`, like a card

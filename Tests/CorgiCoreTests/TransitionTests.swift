@@ -29,6 +29,25 @@ private final class TimelineBackend: AnimationPlaybackBackend {
 final class TransitionTests: XCTestCase {
     let graph = TransitionGraph(direct: [[.drink, .refreshed], [.read, .readSleep], [.readSleep, .read]])
 
+    /// Offered food in the middle of a ten-second scene on TV, it gets up now instead of watching to the end.
+    func testDoesNotSitThroughALongLoopBeforeAnswering() {
+        let b = TimelineBackend()
+        let p = AnimationPlayback(backend: b, graph: .init(bridges: ["exit:watch", "enter:eat"]))
+        p.update(.watch, mode: .grounded)
+        b.boundary = 8.2
+        p.update(.eat, mode: .grounded)
+        XCTAssertEqual(b.bridges, ["exit:watch"])
+
+        let c = TimelineBackend()
+        let q = AnimationPlayback(backend: c, graph: .init(bridges: ["exit:watch", "enter:eat"]))
+        q.update(.watch, mode: .grounded)
+        c.boundary = 1.5
+        q.update(.eat, mode: .grounded)
+        XCTAssertEqual(c.bridges, [])
+        q.advance(dt: 1.6, mode: .grounded)
+        XCTAssertEqual(c.bridges, ["exit:watch"])
+    }
+
     func testWalkingToSleepFinishesTheStepSitsAndYawnsFirst() {
         XCTAssertEqual(graph.plan(from: .walk, to: .sleep), [.finish(.walk), .once(.yawn)])
         XCTAssertEqual(graph.plan(from: .idle, to: .sleep), [.once(.yawn)])

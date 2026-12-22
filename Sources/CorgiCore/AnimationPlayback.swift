@@ -13,8 +13,7 @@ public protocol AnimationPlaybackBackend: AnyObject {
     /// Returns nil when unsupported. Replacing playback cancels its completion.
     @discardableResult
     func playOnce(_ state: AnimState, completion: @escaping () -> Void) -> TimeInterval?
-    /// Seconds until the current loop reaches its next 1/`parts` mark (the next footfall of a walk,
-    /// the end of a bite). Nil when unknown.
+    /// Seconds until the current loop can be left without a jump (see `LoopBreak`). Nil when unknown.
     func timeToCycleBoundary(parts: Int) -> TimeInterval?
     /// Plays a named bridge animation once (see `Bridge`). Returns nil when the pack doesn't have it.
     @discardableResult
@@ -55,6 +54,9 @@ public final class AnimationPlayback {
 
     /// Past this it plays anyway and takes the hitch.
     static let longestWait: TimeInterval = 1
+    /// A loop with no good place to stop for longer than this is left where it is: the pet answers you
+    /// rather than sitting through the rest of a ten-second scene on TV first.
+    static let longestFinish: TimeInterval = 2.5
 
     private let backend: any AnimationPlaybackBackend
     private var reaction: Reaction?
@@ -205,7 +207,7 @@ public final class AnimationPlayback {
         case .finish(let s):
             // The loop already on screen keeps going until its next natural break.
             let wait = currentState == s ? backend.timeToCycleBoundary(parts: graph.finishParts[s.base] ?? 1) ?? 0 : 0
-            t.remaining = wait.isFinite ? wait : 0
+            t.remaining = wait <= Self.longestFinish ? wait : 0
             transition = t
             if t.remaining <= 0 { nextStep(token: mine) }
         case .hold(let s, let seconds):
