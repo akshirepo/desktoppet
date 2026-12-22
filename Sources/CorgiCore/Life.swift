@@ -1,0 +1,149 @@
+import Foundation
+
+/// Which way something is from the pet, in its own frame: `right` is where a pet drawn facing right looks.
+public enum Toward: String, Codable {
+    case left, right, up
+}
+
+/// How a pose is kept alive instead of repeating one loop: the loop is a breath, with a short stillness after it, and
+/// now and then an act (a blink, an ear flick, a look to the side) that starts and ends on the loop's first picture.
+public struct LifeSpec: Codable, Equatable {
+    /// How long it stays still on the first picture between rounds, in seconds: [least, most]. None for a pose with a
+    /// beat to keep, like nodding to music.
+    public var rest: [Double]?
+    /// How much slower or quicker a round can be: [0.9, 1.15].
+    public var pace: [Double]?
+    /// The poses held inside the loop itself vary in length too (reading, watching TV).
+    public var loose: Bool?
+    public var acts: [String: ActSpec]?
+
+    public init(rest: [Double]? = nil, pace: [Double]? = nil, loose: Bool? = nil, acts: [String: ActSpec]? = nil) {
+        self.rest = rest
+        self.pace = pace
+        self.loose = loose
+        self.acts = acts
+    }
+}
+
+public struct ActSpec: Codable, Equatable {
+    public var folder: String
+    public var fps: Double
+    /// About how many seconds pass between two of them: [least, most].
+    public var every: [Double]
+    /// Set for a look: it also does this when you come by on that side.
+    public var toward: Toward?
+    public var crop: [Double]?
+
+    public init(folder: String, fps: Double = 24, every: [Double], toward: Toward? = nil, crop: [Double]? = nil) {
+        self.folder = folder
+        self.fps = fps
+        self.every = every
+        self.toward = toward
+        self.crop = crop
+    }
+}
+
+/// Decides what a pose does next, beat by beat. It's the timing that makes it look alive, so all of it is here and
+/// none of it is in the art.
+public final class Life {
+    public enum Beat: Equatable {
+        case round
+        case rest(TimeInterval)
+        case act(String)
+    }
+
+    /// An act this close is loaded, so it's ready by its turn.
+    static let loadAhead: TimeInterval = 4
+    /// After looking at you it doesn't look again for this long, whatever the mouse does.
+    static let lookAgain: ClosedRange<Double> = 9...20
+
+    public let spec: LifeSpec
+    private var rng: any RandomNumberGenerator
+    /// Seconds until each act wants to happen; below zero it's waiting for its turn.
+    private var due: [String: TimeInterval] = [:]
+    private var last: Beat = .rest(0)
+    private var untilLook: TimeInterval = 0
+    /// The look it's about to give you because you came by.
+    public private(set) var noticed: String?
+
+    public init(_ spec: LifeSpec, rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
+        self.spec = spec
+        self.rng = rng
+        settle()
+    }
+
+    /// A pose just taken up: the first acts come at any point of their usual gap, so it doesn't start with a wait.
+    public func settle() {
+        last = .rest(0)
+        noticed = nil
+        for (name, act) in (spec.acts ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let every = Self.range(act.every) ?? 10...20
+            due[name] = random(every.lowerBound * 0.4...every.upperBound)
+        }
+    }
+
+    public func advance(_ dt: TimeInterval) {
+        for name in due.keys { due[name]! -= dt }
+        untilLook -= dt
+    }
+
+    /// You came by on that side: the next still moment it looks, if this pose has a look that way.
+    public func notice(_ toward: Toward) {
+        guard untilLook <= 0, noticed == nil,
+              let name = spec.acts?.filter({ $0.value.toward == toward }).keys.sorted().first else { return }
+        due[name] = 0
+        noticed = name
+    }
+
+    /// The act to have loaded by now.
+    public var upcoming: String? {
+        noticed ?? due.filter { $0.value < Self.loadAhead }.min { ($0.value, $0.key) < ($1.value, $1.key) }?.key
+    }
+
+    /// What comes after the beat that just ended. An act that isn't loaded yet waits for the next chance.
+    public func next(isReady: (String) -> Bool = { _ in true }) -> Beat {
+        last = following(isReady)
+        if case .act(let name) = last {
+            due[name] = random(Self.range(spec.acts?[name]?.every) ?? 10...20)
+            if spec.acts?[name]?.toward != nil { untilLook = random(Self.lookAgain) }
+            if noticed == name { noticed = nil }
+        }
+        return last
+    }
+
+    private func following(_ isReady: (String) -> Bool) -> Beat {
+        let rest = Self.range(spec.rest).flatMap { $0.upperBound > 0 ? $0 : nil }
+        switch last {
+        case .round where rest != nil, .act where rest != nil:
+            // A breath out is followed by nothing for a moment.
+            if noticed.map(isReady) != true { return .rest(random(rest!)) }
+        default:
+            break
+        }
+        if case .act = last { return .round }
+        if let name = noticed, isReady(name) { return .act(name) }
+        // Of those waiting, the one that has waited longest.
+        let ready = due.filter { $0.value <= 0 && isReady($0.key) }
+        return ready.min { ($0.value, $0.key) < ($1.value, $1.key) }.map { .act($0.key) } ?? .round
+    }
+
+    /// One round of the loop, a little slower or quicker than the last.
+    public func round(of reel: Reel) -> Reel {
+        let paced = Self.range(spec.pace).map { reel.paced(random($0)) } ?? reel
+        return spec.loose == true ? loosened(paced) : paced
+    }
+
+    /// An act with its held poses a little longer or shorter than last time. One that keeps a beat plays as drawn.
+    public func act(_ reel: Reel) -> Reel {
+        spec.rest == nil ? reel : loosened(reel)
+    }
+
+    private func loosened(_ reel: Reel) -> Reel { reel.loosened(holdsOf: 4) { random(0.7...1.6) } }
+
+    private func random(_ range: ClosedRange<Double>) -> Double { Double.random(in: range, using: &rng) }
+
+    private static func range(_ pair: [Double]?) -> ClosedRange<Double>? {
+        guard let pair, pair.count == 2, pair[0].isFinite, pair[1].isFinite, pair[0] <= pair[1] else { return nil }
+        return pair[0]...pair[1]
+    }
+}

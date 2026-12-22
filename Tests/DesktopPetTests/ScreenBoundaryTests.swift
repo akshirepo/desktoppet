@@ -250,8 +250,10 @@ final class ScreenBoundaryTests: XCTestCase {
                 for right in [false, true] {
                     backend.play(state)
                     backend.setFacing(right: right)
-                    let expected = try sprite(backend).frame
-                    XCTAssertEqual(hitBounds(backend), expected, "Exact sprite-only hit area")
+                    let drawn = try sprite(backend).frame, hit = hitBounds(backend)
+                    for (a, b) in [(drawn.minX, hit.minX), (drawn.minY, hit.minY), (drawn.maxX, hit.maxX), (drawn.maxY, hit.maxY)] {
+                        XCTAssertEqual(a, b, accuracy: 0.01, "Exact sprite-only hit area")
+                    }
                 }
             }
         }

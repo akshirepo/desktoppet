@@ -3,7 +3,7 @@ import XCTest
 
 final class LoopBreakTests: XCTestCase {
     private func wait(_ elapsed: TimeInterval, _ pictures: [Int], parts: Int = 1) -> TimeInterval {
-        LoopBreak.wait(elapsed: elapsed, pictures: pictures, frameDuration: 0.1, parts: parts) ?? .nan
+        LoopBreak.wait(elapsed: elapsed, reel: Reel(pictures: pictures, frameTime: 0.1), parts: parts) ?? .nan
     }
 
     func testLeavesAtTheEndOfTheCycle() {
@@ -27,7 +27,14 @@ final class LoopBreakTests: XCTestCase {
     }
 
     func testNothingToWaitForWithoutALoop() {
-        XCTAssertNil(LoopBreak.wait(elapsed: 1, pictures: [], frameDuration: 0.1, parts: 1))
-        XCTAssertNil(LoopBreak.wait(elapsed: 1, pictures: [0, 1], frameDuration: 0, parts: 1))
+        XCTAssertNil(LoopBreak.wait(elapsed: 1, reel: Reel(pictures: [], frameTime: 0.1), parts: 1))
+        XCTAssertNil(LoopBreak.wait(elapsed: 1, reel: Reel(pictures: [0, 1], frameTime: 0.1), parts: 0))
+    }
+
+    func testFramesOfDifferentLengths() {
+        let reel = Reel(pictures: [0, 1, 2, 0], times: [1, 0.2, 0.3, 0.5])
+        XCTAssertEqual(LoopBreak.wait(elapsed: 0.9, reel: reel, parts: 1), 0)
+        XCTAssertEqual(LoopBreak.wait(elapsed: 1.1, reel: reel, parts: 1) ?? .nan, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(LoopBreak.wait(elapsed: 1.7, reel: reel, parts: 1), 0)
     }
 }

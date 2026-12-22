@@ -7,7 +7,7 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     var node: SKNode { get }
     /// Idle canvas size in points, used to position effects.
     var size: CGSize { get }
-    /// Current sprite only, relative to the feet, including its anchor and facing.
+    /// The pose it's in, relative to the feet, including its anchor and facing.
     var spriteBounds: CGRect { get }
     /// Stable envelope for normal movement, excluding window grips and transient effects.
     var movementBounds: CGRect { get }
@@ -23,8 +23,14 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     var lastSetSize: String { get }
     /// The size the sprite was last given, before the node's display scale.
     var expectedSpriteSize: CGSize { get }
-    func play(_ state: AnimState)
-    func setFacing(right: Bool, animated: Bool)
+    /// How fast the current loop plays: legs go as fast as the pet does. Back to 1 with every new pose.
+    var pace: Double { get set }
+    /// Moves everything on by `dt`: the frames, and the weight of `body` behind them.
+    func advance(dt: TimeInterval, body: Body)
+    /// The cursor came by on that side.
+    func notice(_ toward: Toward)
+    func setFacing(right: Bool, animated: Bool, dt: TimeInterval)
+    /// How far below its feet the floor it casts a shadow on is. Nil for none.
     func setShadow(drop: CGFloat?)
     /// Where a carried ball sits, facing right, relative to the feet.
     var mouthPoint: CGPoint { get }
@@ -33,7 +39,7 @@ protocol AnimationBackend: AnimationPlaybackBackend {
 }
 
 extension AnimationBackend {
-    func setFacing(right: Bool) { setFacing(right: right, animated: false) }
+    func setFacing(right: Bool) { setFacing(right: right, animated: false, dt: 0) }
     var mouthPoint: CGPoint { CGPoint(x: 26, y: 30) }
     var bubbleHeight: CGFloat { size.height }
 }

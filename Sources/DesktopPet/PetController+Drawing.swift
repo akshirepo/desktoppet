@@ -26,7 +26,7 @@ extension PetController {
     /// can be traced from ~/Library/Logs/DesktopPet/transitions.log. At most once a second.
     func checkSpriteSize() {
         let sprite = backend.spriteNode
-        // The drinking head-bob squashes it a little, so only a real jump in size counts.
+        // It squashes and stretches a little, so only a real jump in size counts.
         let h = abs(sprite.size.height)
         let normal = backend.expectedSpriteSize.height
         guard normal > 0, h > normal * 1.6 || h < normal * 0.4 else { return }
@@ -38,8 +38,21 @@ extension PetController {
             + "target=\(playback.transitionTarget?.rawValue ?? "-") behavior=\(brain.current.rawValue) mode=\(body.mode) "
             + "texture=\(Int(t.width))x\(Int(t.height)) size=\(Int(sprite.size.width))x\(Int(sprite.size.height)) "
             + "xs=\(sprite.xScale) ys=\(sprite.yScale) node=\(backend.node.xScale) at \(Int(body.position.x)),\(Int(body.position.y)) "
-            + "lastSet=[\(backend.lastSetSize)] actions=\(sprite.hasActions())")
+            + "lastSet=[\(backend.lastSetSize)]")
     }
+
+    /// How fast the legs go for how fast it's moving, next to the speed the art was drawn for.
+    var pace: Double {
+        switch playback.currentState {
+        case .walk: return min(1.5, max(0.5, abs(body.groundSpeed) / body.config.walkSpeed))
+        case .run where body.mode == .grounded: return min(1.3, max(0.6, abs(body.groundSpeed) / body.config.runSpeed))
+        case .roam: return min(1.1, max(0.6, hypot(body.flight.dx, body.flight.dy) / body.config.runSpeed))
+        default: return 1
+        }
+    }
+
+    /// About where its eyes are on screen.
+    var eyes: CGPoint { CGPoint(x: body.position.x, y: body.position.y + 48 * drawScale) }
 
     func updateDrawScale(dt: TimeInterval) {
         let target = (world.display(at: body.position) ?? enteringScreen).flatMap { displayScales.indices.contains($0) ? displayScales[$0] : nil } ?? 1

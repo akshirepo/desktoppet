@@ -79,6 +79,7 @@ final class OverlayManager {
             m.isHidden = false
             m.texture = sprite.texture
             m.anchorPoint = sprite.anchorPoint
+            m.zRotation = 0
             m.xScale = 1
             m.yScale = 1
             // A sprite's size already includes its own scale (it's narrower mid-turn), so take that back out first.
@@ -86,6 +87,7 @@ final class OverlayManager {
                             height: sprite.size.height / max(abs(sprite.yScale), 0.01) * scale)
             m.xScale = sprite.xScale
             m.yScale = sprite.yScale
+            m.zRotation = sprite.zRotation
             m.zPosition = corgiNode.zPosition + sprite.zPosition
             m.position = CGPoint(x: p.x - o.frame.minX + sprite.position.x * scale, y: p.y - o.frame.minY + sprite.position.y * scale)
         }

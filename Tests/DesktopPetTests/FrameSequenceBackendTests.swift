@@ -6,24 +6,16 @@ import XCTest
 import CorgiCore
 @testable import DesktopPet
 
-/// Runs SpriteKit actions without opening a window or launching the desktop app.
-private final class ActionDriver {
-    let renderer: SKRenderer
-    let scene = SKScene(size: CGSize(width: 420, height: 320))
-    private(set) var time: TimeInterval = 1
-
-    init(node: SKNode) throws {
-        renderer = SKRenderer(device: try XCTUnwrap(MTLCreateSystemDefaultDevice()))
-        scene.addChild(node)
-        renderer.scene = scene
-        renderer.update(atTime: time)
-    }
+/// The controller's clock, without a window or the desktop app.
+private struct Ticker {
+    let backend: FrameSequenceBackend
+    let body = Body(position: .zero)
 
     func advance(_ seconds: TimeInterval) {
-        let end = time + seconds
-        while time < end {
-            time = min(end, time + 1.0 / 120)
-            renderer.update(atTime: time)
+        var left = seconds
+        while left > 0 {
+            backend.advance(dt: min(left, 1.0 / 120), body: body)
+            left -= 1.0 / 120
         }
     }
 }
@@ -39,7 +31,7 @@ final class FrameSequenceBackendTests: XCTestCase {
             let pack = root.appendingPathComponent("Assets/Packs/" + packName)
             let manifest = try AnimationManifest.load(from: pack.appendingPathComponent("manifest.json"))
             let backend = try FrameSequenceBackend(packURL: pack)
-            let driver = try ActionDriver(node: backend.node)
+            let driver = Ticker(backend: backend)
             for state: AnimState in [.land, .happy, .wiggle, .letGo] {
                 let spec = try XCTUnwrap(manifest.states[state.rawValue])
                 let files = try FileManager.default.contentsOfDirectory(at: pack.appendingPathComponent(spec.folder),
@@ -54,33 +46,33 @@ final class FrameSequenceBackendTests: XCTestCase {
                 XCTAssertEqual(completions, 0, "\(packName) \(state) must not finish early")
                 driver.advance(1.0 / 15)
                 XCTAssertEqual(completions, 1, "\(packName) \(state) must finish once")
-                let sprite = try XCTUnwrap(backend.node.children.first as? SKSpriteNode)
-                let lastFrame = sprite.texture
+                let lastFrame = backend.spriteNode.texture
                 driver.advance(duration)
                 XCTAssertEqual(completions, 1)
-                XCTAssertTrue(sprite.texture === lastFrame, "A finished one-shot keeps its last pose")
+                XCTAssertTrue(backend.spriteNode.texture === lastFrame, "A finished one-shot keeps its last pose")
             }
         }
     }
 
     func testReplacingOneShotCancelsItsCompletionAndPreservesNewPlayback() throws {
         let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/CorgiPack"))
-        let driver = try ActionDriver(node: backend.node)
+        let driver = Ticker(backend: backend)
         var completions = 0
         _ = try XCTUnwrap(backend.playOnce(.happy) { completions += 1 })
         driver.advance(0.2)
         backend.play(.scared)
         driver.advance(4)
         XCTAssertEqual(completions, 0)
-        let sprite = try XCTUnwrap(backend.node.children.first as? SKSpriteNode)
-        XCTAssertTrue(sprite.hasActions(), "The replacement's ordinary loop remains active")
+        let before = backend.spriteNode.texture
+        driver.advance(0.2)
+        XCTAssertFalse(backend.spriteNode.texture === before, "The replacement's ordinary loop goes on")
     }
 
     func testMissingOrEmptyReactionUsesOneFiniteIdleCycle() throws {
         let pack = try temporaryPack(fps: 5, emptyReaction: true)
         defer { try? FileManager.default.removeItem(at: pack) }
         let backend = try FrameSequenceBackend(packURL: pack)
-        let driver = try ActionDriver(node: backend.node)
+        let driver = Ticker(backend: backend)
         for state: AnimState in [.happy, .land] {
             var completions = 0
             let duration = try XCTUnwrap(backend.playOnce(state) { completions += 1 })
@@ -97,7 +89,7 @@ final class FrameSequenceBackendTests: XCTestCase {
             let pack = try temporaryPack(fps: fps)
             defer { try? FileManager.default.removeItem(at: pack) }
             let backend = try FrameSequenceBackend(packURL: pack)
-            let driver = try ActionDriver(node: backend.node)
+            let driver = Ticker(backend: backend)
             var completions = 0
             let duration = try XCTUnwrap(backend.playOnce(.happy) { completions += 1 })
             XCTAssertEqual(duration, 1, accuracy: 0.000001)

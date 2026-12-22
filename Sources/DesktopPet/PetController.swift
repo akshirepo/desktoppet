@@ -63,6 +63,7 @@ final class PetController {
     private var lastSweat: CFTimeInterval = 0
     let home = HomeTracker(clock: SystemClock())
     let hover = HoverPet()
+    private var glance = Glance()
     private let calls = CallDetector()
     /// Looked up twice a second, with the windows.
     private var idleSeconds: TimeInterval = 0
@@ -103,6 +104,8 @@ final class PetController {
         let initial = CGPoint(x: vf.maxX - 80, y: vf.maxY - 100)
         var motion = BodyConfig()
         motion.walkEase = 12             // eases into a walk and glides to a stop instead of snapping
+        motion.turnEase = 7
+        motion.roamEase = 6
         body = Body(position: nearestPoint(to: initial, in: world.movementScreens), config: motion)
         overlays.input = self
         updateHome()
@@ -393,8 +396,12 @@ final class PetController {
         updateAnimation()
         // Cling sprites are drawn for their side already, so they are never mirrored.
         backend.setFacing(right: body.mode == .clinging ? true : body.facingRight,
-                          animated: body.mode == .grounded || body.mode == .roaming)
+                          animated: body.mode == .grounded || body.mode == .roaming, dt: dt)
         backend.setShadow(drop: shadowDrop)
+        if let toward = glance.watch(cursor, eyes: eyes, facingRight: body.facingRight, dt: dt) { backend.notice(toward) }
+        // On its way out of a loop the legs keep their pace, so it leaves on the footfall it was going to.
+        if playback.transitionTarget == nil { backend.pace = pace }
+        backend.advance(dt: dt, body: body)
         if let i = enteringScreen {
             // Still past the edge: drawn only on its own display, which hides the part not in yet.
             overlays.place(globalFeet: body.position, screen: i)

@@ -37,6 +37,12 @@ public struct AnimationSpec: Codable, Equatable {
     /// The box the art stays inside across the folder's frames, in canvas pixels from the top-left: [x, y, w, h].
     /// Only that part is kept in memory; the pose is still placed and measured by its full canvas.
     public var crop: [Double]?
+    /// A transition drawn with its own timing plays exactly as drawn. Without this it's eased in and out.
+    public var timed: Bool?
+    /// Seen from the front or the back, it looks the same facing either way, so it needs no turning round.
+    public var front: Bool?
+    /// What it does besides repeating the loop (see `Life`).
+    public var life: LifeSpec?
 
     public init(folder: String, fps: Double, loop: Bool, anchor: [Double], posture: Posture? = nil, reversed: Bool? = nil) {
         self.folder = folder
@@ -45,6 +51,15 @@ public struct AnimationSpec: Codable, Equatable {
         self.anchor = anchor
         self.posture = posture
         self.reversed = reversed
+    }
+
+    /// An act of this pose as art of its own: same place and size, its own frames.
+    public func act(_ act: ActSpec) -> AnimationSpec {
+        var spec = AnimationSpec(folder: act.folder, fps: act.fps, loop: false, anchor: anchor)
+        spec.scale = scale
+        spec.crop = act.crop
+        spec.front = front
+        return spec
     }
 }
 
@@ -75,6 +90,9 @@ public struct AnimationManifest: Codable, Equatable {
 
     /// One-shot transition animations by name (see `Bridge`), e.g. "stand>sit" or "enter:watch".
     public var bridges: [String: AnimationSpec]?
+    /// Turning round, by the pose it starts from: from its first frame to a front view. The second half is the same
+    /// frames mirrored, last to first.
+    public var turns: [String: AnimationSpec]?
     /// Activities drawn from the same view (e.g. a side-on walk, run and kick) that switch into each other directly.
     public var directGroups: [[String]]?
 
