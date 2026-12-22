@@ -30,6 +30,17 @@ final class OverlayWindow: NSPanel {
     let skView: OverlaySKView
     let scene: OverlayScene
 
+    /// Drawing on a whole screen takes three pictures the size of it, over 100 MB on a Retina display. With nothing on
+    /// it the display's view shrinks to a speck in the corner, which gives those back. The scene keeps its corner at
+    /// the screen's, so whatever is placed on it lands where it should once it's awake again.
+    var isResting = false {
+        didSet {
+            guard isResting != oldValue, let whole = contentView?.bounds.size else { return }
+            skView.setFrameSize(isResting ? Self.speck : whole)
+        }
+    }
+    private static let speck = NSSize(width: 16, height: 16)
+
     init(screen: NSScreen) {
         let frame = screen.frame
         skView = OverlaySKView(frame: NSRect(origin: .zero, size: frame.size))
@@ -47,7 +58,8 @@ final class OverlayWindow: NSPanel {
         scene.backgroundColor = .clear
         scene.scaleMode = .resizeFill
         skView.presentScene(scene)
-        contentView = skView
+        contentView = NSView(frame: skView.frame)
+        contentView?.addSubview(skView)
         setFrame(frame, display: false)
     }
 

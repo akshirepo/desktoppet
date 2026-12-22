@@ -23,6 +23,7 @@ final class OverlayManager {
     func rebuild() {
         mirrors.values.forEach { $0.removeFromParent() }
         mirrors = [:]
+        lastBusy = []
         corgiNode.removeFromParent()
         overlays.forEach { $0.close() }
         overlays = NSScreen.screens.map { OverlayWindow(screen: $0) }
@@ -97,7 +98,8 @@ final class OverlayManager {
     /// the pet is drawn (screen points) when the pet reaches across onto it.
     func debugState() -> String {
         overlays.enumerated().map { i, o in
-            var s = "d\(i):\(o.skView.preferredFramesPerSecond)fps" + (o.scene === corgiNode.scene ? ":pet" : "")
+            var s = "d\(i):" + (o.isResting ? "resting" : "\(o.skView.preferredFramesPerSecond)fps")
+                + (o.scene === corgiNode.scene ? ":pet" : "")
             if let m = mirrors[ObjectIdentifier(o)], !m.isHidden {
                 let f = m.frame.offsetBy(dx: o.frame.minX, dy: o.frame.minY)
                 s += String(format: ":copy[%.1f,%.1f,%.1f,%.1f]x%.2f", f.minX, f.minY, f.maxX, f.maxY, m.xScale)
@@ -131,15 +133,24 @@ final class OverlayManager {
         for o in overlays where o.ignoresMouseEvents != through { o.ignoresMouseEvents = through }
     }
 
+    /// When each display last had something on it, in the order of `overlays`.
+    private var lastBusy: [CFTimeInterval] = []
+    /// How long a display keeps what it draws with after the pet has left, so one that walks back and forth over the
+    /// seam doesn't make it start over every time.
+    private static let restsAfter: CFTimeInterval = 5
+
     /// The display the pet is on redraws at `fps`. The others have nothing moving on them unless the pet is half
-    /// across the seam or `everywhere` is set (a ball in play, the debug overlay), so they idle.
-    func setFPS(_ fps: Int, everywhere: Bool = false) {
-        for o in overlays {
+    /// across the seam or `everywhere` is set (a ball in play, the debug overlay), so they idle, and after a while rest.
+    func setFPS(_ fps: Int, everywhere: Bool = false, now: CFTimeInterval = CACurrentMediaTime()) {
+        if lastBusy.count != overlays.count { lastBusy = overlays.map { _ in now } }
+        for (i, o) in overlays.enumerated() {
             // A display the pet is about to reach onto is brought up to speed before it gets there, so its copy
             // doesn't wait on a slow redraw.
-            let near = !petRect.isNull && o.frame.intersects(petRect.insetBy(dx: -120, dy: -120))
+            let near = !petRect.isNull && o.frame.intersects(petRect.insetBy(dx: -200, dy: -200))
             let busy = everywhere || near || o.scene === corgiNode.scene || mirrors[ObjectIdentifier(o)]?.isHidden == false
-            let rate = busy ? fps : min(fps, 5)
+            if busy { lastBusy[i] = now }
+            o.isResting = now - lastBusy[i] > Self.restsAfter
+            let rate = busy ? fps : o.isResting ? 1 : min(fps, 5)
             if o.skView.preferredFramesPerSecond != rate { o.skView.preferredFramesPerSecond = rate }
         }
     }
