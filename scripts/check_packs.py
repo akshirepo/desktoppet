@@ -4,7 +4,8 @@
     scripts/check_packs.py [PACK_FOLDER ...]      (both built-in packs by default; needs Pillow and NumPy)
 
 Looks for: frames that are missing or differ in size, art outside its crop box (it would be cut off), folders that
-take a lot of memory, and transitions that don't start or end on the pose they join.
+take a lot of memory, transitions that don't start or end on the pose they join, acts and turns that don't start on
+their pose, and frames where one picture dissolves into another.
 """
 import functools
 import hashlib
@@ -24,6 +25,8 @@ EDGES = {"peekEdge": "idle", "holdEdge": "scared"}
 # A transition may meet a loop with a step this much bigger than the biggest one inside it before it's a jump
 # (a prop like the food bowl turning up already makes a big one).
 SEAM = 1.5
+# This much of a frame made of single pixels that differ from everything next to them is a dissolve, not a drawing.
+SPECKLE = 0.05
 
 
 @functools.lru_cache(maxsize=None)
@@ -45,6 +48,18 @@ def difference(a, b):
     return changed.sum() / max(1, ((x[..., 3] > 0) | (y[..., 3] > 0)).sum())
 
 
+def speckle(path):
+    """How much of the pet is single source pixels (2 by 2) unlike all four neighbours, 0 to 1."""
+    a = pixels(path)[::2, ::2]
+    ink = a[..., 3] > 0
+    c = np.pad(a[..., :3] * ink[..., None], ((1, 1), (1, 1), (0, 0)))
+    middle = c[1:-1, 1:-1]
+    lone = np.ones(ink.shape, bool)
+    for near in (c[:-2, 1:-1], c[2:, 1:-1], c[1:-1, :-2], c[1:-1, 2:]):
+        lone &= np.abs(middle - near).max(axis=2) > 40
+    return lone.sum() / max(500, ink.sum())
+
+
 def ends(name, states):
     """The states whose first frame a bridge starts and ends on."""
     kind, _, rest = name.partition(":")
@@ -61,8 +76,11 @@ def ends(name, states):
 def check(pack):
     manifest = json.loads((pack / "manifest.json").read_text())
     states, bridges = manifest["states"], manifest.get("bridges", {})
+    acts = {f"{state} {name}": act for state, spec in states.items()
+            for name, act in spec.get("life", {}).get("acts", {}).items()}
+    turns = {f"turn {name}": spec for name, spec in manifest.get("turns", {}).items()}
     problems = []
-    for name, spec in {**states, **bridges}.items():
+    for name, spec in {**states, **bridges, **acts, **turns}.items():
         paths = frames(pack, spec)
         if not paths:
             problems.append(f"{name}: no frames in {spec['folder']}")
@@ -83,6 +101,18 @@ def check(pack):
         mb = len(unique) * cw * ch * 4 / 1e6
         if mb > MEMORY_LIMIT_MB:
             problems.append(f"{name}: {mb:.1f} MB in memory ({len(unique)} different frames)")
+        blurred = [int(p.stem) for p in unique.values() if speckle(p) > SPECKLE]
+        if blurred and not spec.get("reversed"):
+            problems.append(f"{name}: one picture dissolves into another in frame {', '.join(map(str, blurred))}")
+    for name, act in {**acts, **turns}.items():
+        paths = frames(pack, act)
+        pose = states.get(name.split()[1] if name.startswith("turn ") else name.split()[0])
+        if not paths or not pose:
+            continue
+        rest = frames(pack, pose)[0]
+        for frame, when in ((paths[0], "start"), (paths[-1], "end")):
+            if (when == "start" or name in acts) and difference(frame, rest) > 0:
+                problems.append(f"{name}: doesn't {when} on the first frame of its pose")
     seen = {pack / spec["folder"] for spec in bridges.values() if not spec.get("reversed")}
     for name, spec in bridges.items():
         paths = frames(pack, spec)

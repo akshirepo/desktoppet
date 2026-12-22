@@ -83,6 +83,20 @@ A pack is one folder per animation state with numbered PNG frames, plus a `manif
 
 A pack can also have `bridges`: one-shot transition animations between poses, like `stand>sit`, `sit>sleep`, `enter:watch` (getting into an activity from the standing or sitting pose) and `pair:walk>fetch`. Set `"reversed": true` to play a folder backwards, for example `sit>stand` from the `stand>sit` frames. Without bridges the pet switches poses directly. A state can set `"posture"` (`stand`, `sit` or `lie`) and `"scale"` (a size correction for a pose drawn bigger or smaller than the rest).
 
+A state can have a `life`, which keeps it from being one loop over and over. Its own frames are then a breath, and between breaths it rests on the first frame and now and then does an act, a short animation that starts and ends on that frame:
+
+```json
+"life": {
+  "rest": [0.2, 1.8],
+  "pace": [0.9, 1.15],
+  "acts": {"lookLeft": {"folder": "acts/idle/lookLeft", "fps": 24, "every": [16, 50], "toward": "left"}}
+}
+```
+
+`rest` is how many seconds it stays still between breaths (leave it out for something with a beat, like nodding to music), `pace` how much slower or quicker a breath can be, and `every` how many seconds pass between two of the same act. An act with `toward` (`left`, `right` or `up`, for a pet facing right) is also how it looks at your cursor when that comes by. A pose held for four frames or more inside an act lasts a little longer or shorter each time.
+
+`turns` has the first half of turning round for a state, from its first frame to a front view; the app plays it back mirrored for the second half. Without one the picture flips over like a card. A state seen from the front can set `"front": true`, since it has nothing to turn. A bridge with `"timed": true` plays exactly as drawn; the others are eased in and out.
+
 Edge peeking uses the states `peekEdge` (on the floor) and `holdEdge` (hanging on higher up) with the bridges `enter:peekEdge`, `exit:peekEdge`, `enter:holdEdge` and `exit:holdEdge`. Draw them facing right, peeking in from the **left** screen edge, with the same canvas size and anchor as `idle`. `enter:peekEdge` starts on the idle frame and ends on the first `peekEdge` frame; `enter:holdEdge` starts on the first `scared` frame (the pose it has while you carry it) and ends on the first `holdEdge` frame. The exits can be the entries reversed. A pack without these states just lands normally when dropped by an edge.
 
 The built-in frames have in-between frames added so they play at about 24 fps. A spec can carry `"crop": [x, y, w, h]` (canvas pixels from the top-left): the box the art stays inside, which is all the app keeps in memory. Leave it out and the whole canvas is used.
@@ -99,7 +113,7 @@ swift test           # tests for the core logic (needs Xcode for XCTest on macOS
 
 `WorkdayTests` lives through nine-hour workdays with `PetMind` and prints how they went: how often it came over, how long it stuck with things, how long before it first asked. Run it after changing how often it does anything (`swift test --filter WorkdayTests`).
 
-With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` also runs the app-side tests, which draw the pet off-screen.
+With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` also runs the app-side tests, which draw the pet off-screen. `FILM=/tmp/film swift test --filter FilmTests` films it moving, without a window: a folder of PNGs per scene (`SCENES=walk,sleep` for just those).
 
 Debugging aids:
 
@@ -108,7 +122,7 @@ Debugging aids:
 - **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks and update checks.
 - **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
-- **Checking art:** `scripts/check_packs.py` looks through the pet packs for clipped frames, folders that take a lot of memory and transitions that jump (needs Pillow and NumPy).
+- **Checking art:** `scripts/check_packs.py` looks through the pet packs for clipped frames, folders that take a lot of memory, transitions that jump, acts that don't start and end on their pose and pictures that dissolve into each other (needs Pillow and NumPy).
 - **Checking bubbles:** `BUBBLE_SHEET=/tmp/bubbles.png swift test --filter BubblesTests` draws every bubble theme and font (needs Xcode).
 - `Assets/`: the pet art, the doodle icons, the sound effects and the bubble fonts.
 - `scripts/sounds/`: the scripts that synthesize the sound effects from scratch.
