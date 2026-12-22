@@ -15,31 +15,30 @@ extension PetController {
         b.setArea(ballArea)
         ball = b
         sounds.play(.ballBounce)
-        let node = Effects.makeBall()
+        let node = Effects.makeBall(backend.ball)
         ballNode = node
+        node.setScale(drawScale)
         overlays.place(node, global: b.position)
         executor.ballPosition = b.position
         mind.boredom.playedAlone()
     }
 
-    /// The executor reached the ball: +25 happiness and the ball moves to the corgi's mouth.
+    /// The executor reached the ball: +25 happiness, and the ball goes to its hooves or mouth, where the drawn one
+    /// takes over.
     func ballCaught() {
         needs.play()
         sounds.play(.ballCatch)
         Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 3)
         ball = nil
         executor.ballPosition = nil
-        if let node = ballNode {
-            node.removeFromParent()
-            node.position = carryPoint
-            node.zPosition = 20
-            backend.node.addChild(node)
-        }
+        ballNode?.zPosition = 20
+        ballNode?.move(toParent: backend.node)
     }
 
-    var carryPoint: CGPoint {
-        let m = backend.mouthPoint
-        return CGPoint(x: body.facingRight ? m.x : -m.x, y: m.y)
+    /// The ball goes on to its hooves until the drawn one is there.
+    func stepCaughtBall(dt: TimeInterval) {
+        guard ball == nil, let node = ballNode else { return }
+        if Effects.hand(node, to: backend, facingRight: body.facingRight, dt: dt) { ballNode = nil }
     }
 
     func stepBall(dt: TimeInterval) {
@@ -58,7 +57,10 @@ extension PetController {
             return
         }
         executor.ballPosition = b.position
-        if let node = ballNode { overlays.place(node, global: b.position) }
+        if let node = ballNode {
+            overlays.place(node, global: b.position)
+            node.zRotation = b.angle
+        }
     }
 
     func endBall() {

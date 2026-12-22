@@ -138,6 +138,22 @@ final class FrameSequenceBackendTests: XCTestCase {
 
     /// Frames are kept in memory cut down to the manifest's crop box. Drawn, they must be pixel for pixel where the
     /// full canvas would put them, and the pose must measure the same.
+    /// The ball the app throws is on screen until the one in the catch is, and never both.
+    func testTheCaughtBallIsTakenOverByTheDrawnOne() throws {
+        let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/SheepPack"))
+        let driver = Ticker(backend: backend)
+        XCTAssertNotNil(backend.ball?.held)
+        backend.play(.roam)
+        XCTAssertFalse(backend.drawsBall)
+        XCTAssertNotNil(backend.playBridge(Bridge.pair(.roam, .holdBall)) {})
+        driver.advance(0.2)
+        XCTAssertFalse(backend.drawsBall)
+        driver.advance(0.15)
+        XCTAssertTrue(backend.drawsBall)
+        backend.play(.holdBall)
+        XCTAssertTrue(backend.drawsBall)
+    }
+
     func testCroppedFramesDrawExactlyLikeTheFullCanvas() throws {
         for packName in ["CorgiPack", "SheepPack"] {
             let pack = root.appendingPathComponent("Assets/Packs/" + packName)

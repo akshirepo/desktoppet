@@ -34,15 +34,25 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     func setShadow(drop: CGFloat?)
     /// Where a pose that says so has things rising from it, like a sleeper's Zzz. Relative to the feet, as it faces now.
     var puffPoint: CGPoint? { get }
-    /// Where a carried ball sits, facing right, relative to the feet.
-    var mouthPoint: CGPoint { get }
+    /// The ball it plays with. Nil when its pack has no picture of one.
+    var ball: BallArt? { get }
+    /// What's on screen has the caught ball drawn in it.
+    var drawsBall: Bool { get }
     /// Height above the feet where speech and thought bubbles start.
     var bubbleHeight: CGFloat { get }
 }
 
+struct BallArt {
+    let texture: SKTexture
+    let size: CGSize
+    /// Where the catch puts it, facing right and relative to the feet.
+    let held: CGPoint?
+}
+
 extension AnimationBackend {
     func setFacing(right: Bool) { setFacing(right: right, animated: false, dt: 0) }
-    var mouthPoint: CGPoint { CGPoint(x: 26, y: 30) }
+    var ball: BallArt? { nil }
+    var drawsBall: Bool { true }
     var puffPoint: CGPoint? { nil }
     var bubbleHeight: CGFloat { size.height }
 }

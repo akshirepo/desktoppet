@@ -11,6 +11,8 @@ public final class Ball {
     public private(set) var position: CGPoint
     public private(set) var waypoint: CGPoint
     public private(set) var age: TimeInterval = 0
+    /// How far it has turned, in radians: it rolls the way it goes.
+    public private(set) var angle: CGFloat = 0
     public private(set) var area: [CGRect]
     private var velocity: CGVector = .zero
     private var untilNewWaypoint: TimeInterval = 0
@@ -70,6 +72,11 @@ public final class Ball {
         velocity = CGVector(dx: velocity.dx + (desired.dx - velocity.dx) * k,
                             dy: velocity.dy + (desired.dy - velocity.dy) * k)
         let next = CGPoint(x: position.x + velocity.dx * CGFloat(dt), y: position.y + velocity.dy * CGFloat(dt))
+        let last = position
         position = nearestPoint(to: next, in: area)
+        angle -= (position.x - last.x) / Ball.roll
     }
+
+    /// How far it travels for each radian it turns.
+    static let roll: CGFloat = 20
 }

@@ -148,4 +148,14 @@ final class RoamSteeringTests: XCTestCase {
         ex.ballPosition = nil
         XCTAssertTrue(ex.step(.ballChase, body: body, world: world, cursor: .zero))
     }
+
+    func testBallRollsTheWayItGoes() {
+        let ball = Ball(start: CGPoint(x: 700, y: 300), screens: world.screens, rng: SeededRandom(seed: 4))
+        for _ in 0..<600 {
+            let x = ball.position.x, angle = ball.angle
+            ball.step(dt: dt)
+            XCTAssertLessThanOrEqual((ball.position.x - x) * (ball.angle - angle), 0)   // to the right is clockwise
+        }
+        XCTAssertNotEqual(ball.angle, 0)
+    }
 }

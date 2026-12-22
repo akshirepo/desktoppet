@@ -43,7 +43,20 @@ enum Effects {
         puff.run(.sequence([.wait(forDuration: wait), float, .removeFromParent()]))
     }
 
-    static func makeBall() -> SKShapeNode {
+    /// Moves a caught ball, a child of the pet, to where the pet's drawn one appears. True once that one has taken over.
+    static func hand(_ ball: SKNode, to pet: AnimationBackend, facingRight: Bool, dt: TimeInterval) -> Bool {
+        guard let held = pet.ball?.held, !pet.drawsBall else {
+            ball.removeFromParent()
+            return true
+        }
+        let k = min(1, CGFloat(dt) * 12), x = facingRight ? held.x : -held.x
+        ball.position.x += (x - ball.position.x) * k
+        ball.position.y += (held.y - ball.position.y) * k
+        return false
+    }
+
+    static func makeBall(_ art: BallArt?) -> SKNode {
+        if let art { return SKSpriteNode(texture: art.texture, size: art.size) }
         let ball = SKShapeNode(circleOfRadius: 7)
         ball.fillColor = .systemRed
         ball.strokeColor = .white

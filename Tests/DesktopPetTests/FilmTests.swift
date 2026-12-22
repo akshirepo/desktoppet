@@ -56,6 +56,33 @@ final class FilmTests: XCTestCase {
                 set.walk(-1, speed: 240, 1.4)
                 set.pose(.idle, 2)
             }),
+            ("gait", { set in
+                set.pose(.idle, 0.6)
+                set.walk(1, speed: 70, 1.2)
+                set.walk(1, speed: 240, 0.9)
+                set.walk(-1, speed: 70, 1.6)
+                set.walk(-1, speed: 240, 1)
+                set.pose(.idle, 1)
+            }),
+            ("turnBack", { $0.pose(.idle, 1); $0.pose(.back, 14); $0.pose(.idle, 1.5) }),
+            ("catch", { set in
+                set.body.startRoaming()
+                set.throwBall(at: CGPoint(x: 440, y: 205))
+                set.fly(to: CGPoint(x: 420, y: 170), 0.8)
+                set.catchBall()
+                set.fly(to: CGPoint(x: 300, y: 90), 4, as: .holdBall)
+                set.body.stopRoaming(gently: true)
+                set.comeDown(as: .holdBall)
+                set.pose(.kick, 4)
+            }),
+            ("scared", { $0.pose(.idle, 0.5); $0.pose(.scared, 16); $0.pose(.idle, 1) }),
+            ("bath", { $0.pose(.idle, 1); $0.pose(.bath, 5); $0.pose(.idle, 2) }),
+            ("window", { set in
+                for spot in [AnimState.clingPeek, .clingSit, .clingHang, .clingLeft, .clingRight] { set.cling(spot, 16) }
+            }),
+            ("edge", { set in
+                for spot in [AnimState.peekEdge, .holdEdge] { set.hide(spot, 20) }
+            }),
             ("fly", { set in
                 set.body.startRoaming()
                 set.fly(to: CGPoint(x: 560, y: 170), 3)
@@ -116,11 +143,64 @@ private final class Stage {
         }
     }
 
-    func fly(to p: CGPoint, _ seconds: Double) {
+    func fly(to p: CGPoint, _ seconds: Double, as flying: AnimState = .roam) {
         run(seconds, for: .chaseCursor) { [body, playback] _ in
             let there = hypot(p.x - body.position.x, p.y - body.position.y) < 2 + body.glide
             if there || playback.holdsGroundedMotion(in: body.mode) { body.hover() } else { body.roam(toward: p, speed: 240) }
-            return body.velocity == .zero ? .idle : .roam
+            return flying == .roam && body.velocity == .zero ? .idle : flying
+        }
+    }
+
+    private lazy var ball = Effects.makeBall(backend.ball)
+    func throwBall(at p: CGPoint) {
+        ball.position = p
+        backend.node.scene?.addChild(ball)
+    }
+    func catchBall() {
+        ball.zPosition = 20
+        ball.move(toParent: backend.node)
+        run(Self.dt) { [body] _ in body.hover(); return .holdBall }
+    }
+
+    /// Floats down until it's on the floor.
+    func comeDown(as state: AnimState) {
+        for _ in 0..<40 where body.mode != .grounded { run(0.1) { _ in state } }
+    }
+
+    /// Holding on to a stand-in window, its edge where the app puts it.
+    func cling(_ state: AnimState, _ seconds: Double) {
+        let at = CGPoint(x: 380, y: 150)
+        let far = CGSize(width: 300, height: 130)
+        let window: CGRect
+        switch state {
+        case .clingSit, .clingPeek: window = CGRect(x: at.x - 150, y: at.y - far.height, width: far.width, height: far.height)
+        case .clingHang: window = CGRect(x: at.x - 150, y: at.y, width: far.width, height: far.height)
+        case .clingLeft: window = CGRect(x: at.x, y: at.y - 65, width: far.width, height: far.height)
+        default: window = CGRect(x: at.x - far.width, y: at.y - 65, width: far.width, height: far.height)
+        }
+        still(state, seconds, mode: .clinging, at: at, behind: window)
+    }
+
+    /// Behind the left edge of the screen: everything left of the line is another world.
+    func hide(_ state: AnimState, _ seconds: Double) {
+        let at = CGPoint(x: 240, y: state == .peekEdge ? 24 : 130)
+        let edge = at.x + backend.bounds(for: state).minX
+        still(.idle, 0.5, mode: .grounded, at: at, behind: CGRect(x: 0, y: 0, width: edge, height: 320))
+        still(state, seconds, mode: .peeking, at: at, behind: CGRect(x: 0, y: 0, width: edge, height: 320))
+        still(.idle, 2.5, mode: .grounded, at: at, behind: CGRect(x: 0, y: 0, width: edge, height: 320))
+    }
+
+    private func still(_ state: AnimState, _ seconds: Double, mode: BodyMode, at place: CGPoint, behind window: CGRect) {
+        camera.window(window)
+        for i in 0..<Int(seconds / Self.dt) {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+            playback.advance(dt: Self.dt, mode: mode)
+            playback.update(state, mode: mode)
+            backend.setFacing(right: true, animated: false, dt: Self.dt)
+            backend.setShadow(drop: nil)
+            backend.advance(dt: Self.dt, body: body)
+            backend.node.position = place
+            if i % 2 == 0 { camera.shoot() }
         }
     }
 
@@ -137,7 +217,8 @@ private final class Stage {
             RunLoop.main.run(until: Date().addingTimeInterval(0.002))
             playback.advance(dt: Self.dt, mode: body.mode)
             let state = step(Double(i) * Self.dt)
-            if body.step(dt: Self.dt, world: world) == .landed { playback.requestReaction(.land, mode: body.mode) }
+            let floating = body.isFloatingDown
+            if body.step(dt: Self.dt, world: world) == .landed, !floating { playback.requestReaction(.land, mode: body.mode) }
             playback.update(state, mode: body.mode, for: purpose)
             backend.setFacing(right: body.facingRight, animated: body.mode == .grounded || body.mode == .roaming, dt: Self.dt)
             backend.setShadow(drop: max(0, body.position.y - floor))
@@ -150,6 +231,7 @@ private final class Stage {
             }
             backend.advance(dt: Self.dt, body: body)
             backend.node.position = CGPoint(x: body.position.x, y: body.position.y - floor + 24)
+            if ball.parent === backend.node { _ = Effects.hand(ball, to: backend, facingRight: body.facingRight, dt: Self.dt) }
             if i % 2 == 0 { camera.shoot() }
         }
     }
@@ -177,7 +259,16 @@ private final class Camera {
         floor.zPosition = -10
         scene.addChild(floor)
         scene.addChild(node)
+        pane.zPosition = -9
+        scene.addChild(pane)
         renderer.scene = scene
+    }
+
+    /// Something to hold on to or hide behind.
+    private let pane = SKSpriteNode(color: NSColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1), size: .zero)
+    func window(_ r: CGRect) {
+        pane.size = r.size
+        pane.position = CGPoint(x: r.midX, y: r.midY)
     }
 
     func shoot() {

@@ -8,6 +8,8 @@ import SpriteKit
 final class FrameSequenceBackend: AnimationBackend {
     let node = SKNode()
     let size: CGSize
+    let ball: BallArt?
+    private let caught: TimeInterval
     private(set) var movementBounds: CGRect = .zero
     let postures: [AnimState: Posture]
     let available: Set<AnimState>
@@ -110,7 +112,18 @@ final class FrameSequenceBackend: AnimationBackend {
         self.poses = poses
         self.acts = acts
         self.lives = lives
-        size = idle.canvasBounds.size
+        let canvas = idle.canvasBounds
+        size = canvas.size
+        caught = manifest.ball?.after ?? 0
+        ball = manifest.ball.flatMap { spec in
+            guard let picture = NSImage(contentsOf: packURL.appendingPathComponent(spec.picture)),
+                  let pixels = picture.representations.first else { return nil }
+            let texture = SKTexture(image: picture)
+            texture.filteringMode = .nearest
+            let held = spec.held.map { CGPoint(x: canvas.minX + $0[0] * packScale, y: canvas.maxY - $0[1] * packScale) }
+            return BallArt(texture: texture, size: CGSize(width: CGFloat(pixels.pixelsWide) * packScale,
+                                                          height: CGFloat(pixels.pixelsHigh) * packScale), held: held)
+        }
         postures = manifest.postures
         available = manifest.available
         directPairs = manifest.directPairs
@@ -325,6 +338,13 @@ final class FrameSequenceBackend: AnimationBackend {
         let sprite = SKSpriteNode(texture: texture, size: CGSize(width: size.width * clip.scale, height: size.height * clip.scale))
         sprite.position = start
         Effects.drift(sprite, on: node)
+    }
+
+    /// The hooves are there a little way into the catch. Any pose but the one it flies in has it from the start.
+    var drawsBall: Bool {
+        if let pose { return pose != .roam }
+        guard let clip = bridges[Bridge.pair(.roam, .holdBall)], player.take?.art === clip else { return true }
+        return lapTime >= caught
     }
 
     // MARK: Turning round

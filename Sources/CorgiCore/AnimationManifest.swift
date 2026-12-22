@@ -65,6 +65,14 @@ public struct AnimationSpec: Codable, Equatable {
     }
 }
 
+/// The ball it plays with, as drawn in its poses.
+public struct BallSpec: Codable, Equatable {
+    public var picture: String
+    /// Where the catch puts it, on the canvas of `idle` in pixels from the top-left, and how long after the catch
+    /// starts the drawn ball is there. Without these the drawn ball takes over at once.
+    public var held: [Double]?
+    public var after: Double?
+}
 
 public enum AnimationManifestError: Error, Equatable {
     case missingIdle
@@ -72,6 +80,7 @@ public enum AnimationManifestError: Error, Equatable {
 
 public struct AnimationManifest: Codable, Equatable {
     public var scale: Double?
+    public var ball: BallSpec?
     public var states: [String: AnimationSpec]
 
     public static func load(from url: URL) throws -> AnimationManifest {

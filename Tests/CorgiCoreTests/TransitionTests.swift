@@ -251,6 +251,14 @@ final class TransitionTests: XCTestCase {
         XCTAssertEqual(g.plan(from: .fetch, to: .walk), [])
     }
 
+    /// Catching the ball in the air: holding it has no posture, and the catch is still drawn.
+    func testPairBridgesWorkForPosesWithoutAPosture() {
+        XCTAssertNil(Posture.defaults[.holdBall])
+        let g = TransitionGraph(bridges: ["pair:roam>holdBall"])
+        XCTAssertEqual(g.plan(from: .roam, to: .holdBall).last, .bridge("pair:roam>holdBall", endsAt: .holdBall))
+        XCTAssertEqual(g.plan(from: .holdBall, to: .roam), [])
+    }
+
     func testAfterAReactionTheNextChangeStillUsesBridges() throws {
         let b = TimelineBackend()
         let p = AnimationPlayback(backend: b, graph: TransitionGraph(bridges: ["stand>sit", "enter:wave"]))

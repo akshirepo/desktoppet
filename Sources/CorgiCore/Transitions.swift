@@ -95,16 +95,16 @@ public struct TransitionGraph {
     private static let hubs: [AnimState] = [.idle, .sit, .sleep]
 
     /// Steps to show before `to` starts looping. Empty means switch straight away.
-    /// Poses without a posture (falling, clinging, reactions) always switch directly.
+    /// Poses without a posture (falling, clinging, reactions) switch directly, unless the way is drawn as a `pair:`.
     public func plan(from: AnimState, to: AnimState) -> [TransitionStep] {
         guard from != to else { return [] }
         if Self.edgeEntries[from] != nil || Self.edgeEntries[to] != nil { return edgePlan(from: from, to: to) }
-        guard postures[from] != nil, postures[to] != nil else { return [] }
-        // Bowl versions of one loop swap in place.
-        if from.base == to.base { return [] }
         if bridges.contains(Bridge.pair(from, to)) {
             return (finishParts[from] != nil ? [.finish(from)] : []) + [.bridge(Bridge.pair(from, to), endsAt: to)]
         }
+        guard postures[from] != nil, postures[to] != nil else { return [] }
+        // Bowl versions of one loop swap in place.
+        if from.base == to.base { return [] }
         guard let a = postures[from], let b = postures[to], !direct.contains([from.base, to.base]),
               let hf = hub(from), let ht = hub(to) else { return [] }
         var steps: [TransitionStep] = []

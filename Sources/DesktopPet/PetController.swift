@@ -52,7 +52,7 @@ final class PetController {
     var dragging = false
     var chaseMe = false
     var ball: Ball?
-    var ballNode: SKShapeNode?
+    var ballNode: SKNode?
     let debug = DebugOverlay()
     private var paused = false
     private var screenLocked = false
@@ -419,10 +419,7 @@ final class PetController {
             lastSweat = now
             Effects.floatDoodle("sweat-drops", fallback: "💦", on: backend.node, height: backend.size.height * 0.9)
         }
-        if executor.carryingBall, let n = ballNode, n.parent === backend.node {
-            n.position = carryPoint
-            n.isHidden = true   // the holdBall sprite already has the ball in its mouth
-        }
+        stepCaughtBall(dt: dt)
         recorder.capture(node: backend.node, mirror: overlays.visibleMirror, global: body.position,
                          info: "\(playback.currentState?.rawValue ?? "nil")\t\(playback.transitionTarget?.rawValue ?? "-")\t"
                              + "\(brain.current.rawValue)\t\(body.mode)\t\(body.facingRight ? "R" : "L")\t\(timerFPS)"
