@@ -464,10 +464,10 @@
               20
             ],
             "crop": [
-              86,
-              82,
-              226,
-              216
+              64,
+              88,
+              248,
+              210
             ]
           },
           "look": {
@@ -584,7 +584,8 @@
         12,
         218,
         254
-      ]
+      ],
+      "front": true
     },
     "land": {
       "folder": "land",
@@ -1817,7 +1818,8 @@
         12,
         218,
         254
-      ]
+      ],
+      "front": true
     },
     "thirsty": {
       "folder": "thirsty",
@@ -2022,10 +2024,10 @@
               20
             ],
             "crop": [
-              86,
-              82,
-              226,
-              216
+              64,
+              88,
+              248,
+              210
             ]
           },
           "look": {
@@ -2055,10 +2057,10 @@
       ],
       "posture": "stand",
       "crop": [
-        106,
-        90,
-        224,
-        208
+        104,
+        94,
+        208,
+        204
       ],
       "life": {
         "rest": [
@@ -2078,10 +2080,24 @@
               11
             ],
             "crop": [
-              100,
-              70,
-              218,
-              228
+              102,
+              74,
+              210,
+              224
+            ]
+          },
+          "nose": {
+            "folder": "acts/eatEmpty/nose",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              108,
+              94,
+              214,
+              204
             ]
           }
         }
@@ -2152,9 +2168,9 @@
       ],
       "crop": [
         104,
-        80,
-        224,
-        218
+        94,
+        220,
+        204
       ],
       "life": {
         "rest": [
@@ -2174,10 +2190,24 @@
               11
             ],
             "crop": [
-              100,
-              70,
-              224,
-              228
+              102,
+              74,
+              222,
+              224
+            ]
+          },
+          "nose": {
+            "folder": "acts/drinkEmpty/nose",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              108,
+              94,
+              216,
+              204
             ]
           }
         }
@@ -2421,10 +2451,10 @@
         0.075
       ],
       "crop": [
-        106,
-        50,
-        208,
-        248
+        102,
+        46,
+        218,
+        252
       ],
       "timed": true
     },
@@ -2438,10 +2468,10 @@
       ],
       "reversed": true,
       "crop": [
-        106,
-        50,
-        208,
-        248
+        102,
+        46,
+        218,
+        252
       ],
       "timed": true
     },
@@ -2542,22 +2572,23 @@
     },
     "enter:eat": {
       "folder": "bridges/enter-eat",
-      "fps": 27,
+      "fps": 24,
       "loop": false,
       "anchor": [
         0.5,
         0.075
       ],
       "crop": [
-        92,
-        60,
-        224,
-        238
-      ]
+        106,
+        50,
+        210,
+        248
+      ],
+      "timed": true
     },
     "exit:eat": {
       "folder": "bridges/enter-eat",
-      "fps": 30,
+      "fps": 24,
       "loop": false,
       "anchor": [
         0.5,
@@ -2565,11 +2596,12 @@
       ],
       "reversed": true,
       "crop": [
-        92,
-        60,
-        224,
-        238
-      ]
+        106,
+        50,
+        210,
+        248
+      ],
+      "timed": true
     },
     "enter:fetch": {
       "folder": "bridges/enter-fetch",
@@ -2775,9 +2807,9 @@
       ],
       "crop": [
         86,
-        0,
-        232,
-        298
+        46,
+        230,
+        252
       ],
       "timed": true
     },
@@ -2792,9 +2824,9 @@
       "reversed": true,
       "crop": [
         86,
-        0,
-        232,
-        298
+        46,
+        230,
+        252
       ],
       "timed": true
     },
@@ -3021,7 +3053,7 @@
     },
     "exit:eatEmpty": {
       "folder": "bridges/enter-eatEmpty",
-      "fps": 30,
+      "fps": 24,
       "loop": false,
       "anchor": [
         0.5,
@@ -3029,11 +3061,12 @@
       ],
       "reversed": true,
       "crop": [
-        92,
-        60,
-        224,
-        238
-      ]
+        106,
+        50,
+        210,
+        248
+      ],
+      "timed": true
     },
     "exit:drinkEmpty": {
       "folder": "bridges/enter-drinkEmpty",
@@ -3084,66 +3117,68 @@
       ]
     },
     "enter:peekEdge": {
-      "folder": "bridges/enter-peekEdge",
-      "fps": 27,
       "loop": false,
       "anchor": [
         0.5,
         0.075
       ],
+      "folder": "bridges/enter-peekEdge",
+      "fps": 24,
       "crop": [
         0,
         50,
-        310,
+        315,
         248
-      ]
+      ],
+      "timed": true
     },
     "exit:peekEdge": {
-      "folder": "bridges/enter-peekEdge",
-      "fps": 30,
       "loop": false,
       "anchor": [
         0.5,
         0.075
       ],
-      "reversed": true,
+      "folder": "bridges/exit-peekEdge",
+      "fps": 24,
       "crop": [
         0,
         50,
-        310,
+        336,
         248
-      ]
+      ],
+      "timed": true
     },
     "enter:holdEdge": {
-      "folder": "bridges/enter-holdEdge",
-      "fps": 27,
       "loop": false,
       "anchor": [
         0.5,
         0.075
       ],
+      "folder": "bridges/enter-holdEdge",
+      "fps": 24,
       "crop": [
         0,
-        50,
+        20,
         328,
-        248
-      ]
+        282
+      ],
+      "timed": true
     },
     "exit:holdEdge": {
-      "folder": "bridges/enter-holdEdge",
-      "fps": 30,
       "loop": false,
       "anchor": [
         0.5,
         0.075
       ],
-      "reversed": true,
+      "folder": "bridges/exit-holdEdge",
+      "fps": 24,
       "crop": [
         0,
-        50,
-        328,
-        248
-      ]
+        20,
+        334,
+        278
+      ],
+      "timed": true
     },
     "enter:drinkEmpty": {
       "loop": false,

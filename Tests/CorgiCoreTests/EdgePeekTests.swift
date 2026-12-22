@@ -265,7 +265,9 @@ final class EdgePeekTests: XCTestCase {
                     let files = try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent(b.folder).path)
                     XCTAssertGreaterThan(files.filter { $0.hasSuffix(".png") }.count, 8, "\(pack) \(name)")
                 }
-                XCTAssertEqual(m.bridges?[Bridge.exit(state)]?.reversed, true)
+                // The way out is the way in played backwards, or drawn for itself.
+                let out = try XCTUnwrap(m.bridges?[Bridge.exit(state)])
+                XCTAssertEqual(out.reversed == true, out.folder == m.bridges?[Bridge.enter(state)]?.folder, "\(pack) \(state)")
                 let frames = try FileManager.default.contentsOfDirectory(atPath: dir.appendingPathComponent(spec.folder).path)
                 XCTAssertGreaterThanOrEqual(frames.filter { $0.hasSuffix(".png") }.count, 12, "\(pack) \(state)")
             }
