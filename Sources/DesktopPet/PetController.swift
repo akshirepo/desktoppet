@@ -72,11 +72,12 @@ final class PetController {
     var signInName: String?
     let sounds = SoundPlayer()
     var petSound: SoundPlayer.Effect = .petCorgi
+    var bubbleStyle = BubbleStyle()
     private var snoreTick = false
     var stepElapsed: TimeInterval = 0
     var wasGrounded = true
-    var speech: SpeechLibrary? = Bundle.main.resourceURL
-        .flatMap { try? Data(contentsOf: $0.appendingPathComponent("Bubbles/messages.json")) }
+    var speech: SpeechLibrary? = Resources.url("Bubbles/messages.json")
+        .flatMap { try? Data(contentsOf: $0) }
         .flatMap { try? SpeechLibrary(data: $0) }
     var character: Character = .corgi
     var sadVariant = 0
@@ -454,6 +455,7 @@ final class PetController {
         mind.asksForCare = profile.askForCare
         mind.remindsOfSignIn = profile.signInReminder
         sounds.enabled = profile.soundsOn
+        bubbleStyle = profile.bubbles
         petSound = profile.character == .sheep ? .petSheep : .petCorgi
     }
 }

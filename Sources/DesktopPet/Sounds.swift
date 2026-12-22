@@ -22,7 +22,7 @@ final class SoundPlayer {
     /// You're in a call.
     var muted = false
     private var cache: [Effect: NSSound] = [:]
-    private let folder = Bundle.main.resourceURL?.appendingPathComponent("Sounds")
+    private let folder = Resources.url("Sounds")
 
     func play(_ effect: Effect) {
         guard enabled, !muted else { return }

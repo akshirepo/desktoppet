@@ -39,6 +39,8 @@ public struct PetProfile: Codable, Equatable {
     public var askForCare = true
     /// Say when the sign-in set up in `signin.json` is about to end.
     public var signInReminder = true
+    /// How its speech bubbles look. Both pets use the same.
+    public var bubbles = BubbleStyle()
 
     public init(name: String? = nil, soundsOn: Bool = false, askedForName: Bool = false,
                 character: Character = .corgi) {
@@ -62,7 +64,7 @@ public struct PetProfile: Codable, Equatable {
         set { if newValue { askedNames.insert(character.rawValue) } else { askedNames.remove(character.rawValue) } }
     }
 
-    private enum CodingKeys: String, CodingKey { case names, askedNames, soundsOn, character, launchAtLogin, askForCare, signInReminder, name, askedForName }
+    private enum CodingKeys: String, CodingKey { case names, askedNames, soundsOn, character, launchAtLogin, askForCare, signInReminder, bubbles, name, askedForName }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -71,6 +73,7 @@ public struct PetProfile: Codable, Equatable {
         launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
         askForCare = (try? c.decodeIfPresent(Bool.self, forKey: .askForCare)) ?? true
         signInReminder = (try? c.decodeIfPresent(Bool.self, forKey: .signInReminder)) ?? true
+        bubbles = (try? c.decodeIfPresent(BubbleStyle.self, forKey: .bubbles)) ?? BubbleStyle()
         let stored = (try? c.decodeIfPresent([String: String].self, forKey: .names)) ?? [:]
         for (key, value) in stored {
             guard let pet = Character(rawValue: key) else { continue }
@@ -93,6 +96,7 @@ public struct PetProfile: Codable, Equatable {
         try c.encode(launchAtLogin, forKey: .launchAtLogin)
         try c.encode(askForCare, forKey: .askForCare)
         try c.encode(signInReminder, forKey: .signInReminder)
+        try c.encode(bubbles, forKey: .bubbles)
     }
 
     public var packFolderName: String { character.packFolderName }

@@ -87,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static func packURL(for profile: PetProfile) -> URL {
         let custom = StateStore.defaultDirectory.appendingPathComponent(profile.packFolderName)
         if FileManager.default.fileExists(atPath: custom.appendingPathComponent("manifest.json").path) { return custom }
-        return Bundle.main.resourceURL?.appendingPathComponent("Packs/\(profile.packFolderName)") ?? custom
+        return Resources.url("Packs/\(profile.packFolderName)") ?? custom
     }
 
     static func packExists(for profile: PetProfile) -> Bool {
@@ -330,6 +330,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.showBadges()
             },
             signInOn: profile.signInReminder,
+            bubbles: profile.bubbles,
+            setBubbles: { [weak self] style in
+                self?.updateProfile { $0.bubbles = style }
+                self?.controller.say(mood: "newLook")
+            },
             character: profile.character,
             characterAvailable: { c in
                 var p = current

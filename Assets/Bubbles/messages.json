@@ -459,17 +459,23 @@
         "Yay, {name} is back ♡",
         "{name} is back! Phew ♡"
       ]
+    },
+    {
+      "id": "newLook",
+      "label": "New bubble look",
+      "icon": "sparkles",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Do you like my new look?",
+        "Woof! Is this one me?"
+      ],
+      "sheep": [
+        "Baa! How do I look?",
+        "Ooh, this one is pretty ♡"
+      ]
     }
-  ],
-  "presentation": {
-    "fontSizePx": 17,
-    "lineHeightPx": 22,
-    "maxLines": 2,
-    "preferredHoldMs": 4200,
-    "appearMs": 220,
-    "fadeMs": 320,
-    "minimumRepeatDelayMs": 60000,
-    "textColor": "#52372e",
-    "paperColor": "#fff3d8"
-  }
+  ]
 }

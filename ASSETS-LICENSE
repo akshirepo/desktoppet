@@ -2,7 +2,8 @@ Copyright (c) 2026 akshirepo. All rights reserved.
 
 This covers all artwork in the Assets/ directory, including the corgi and
 sheep sprites (Assets/Packs), the doodle icons (Assets/Doodles) and the sound
-effects (Assets/Sounds).
+effects (Assets/Sounds). It does not cover the fonts in Assets/Fonts, which are
+under the SIL Open Font License (see the -OFL.txt file next to each).
 
 You may use these files to build and run DesktopPet for your own personal use.
 You may not copy, modify, redistribute or use them in other projects, or sell

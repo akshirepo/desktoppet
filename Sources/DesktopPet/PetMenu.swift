@@ -39,6 +39,8 @@ struct PetMenuActions {
     var signIn: String?
     var toggleSignIn: () -> Void
     var signInOn: Bool
+    var bubbles: BubbleStyle
+    var setBubbles: (BubbleStyle) -> Void
     var character: Character
     var characterAvailable: (Character) -> Bool
     var setCharacter: (Character) -> Void
@@ -88,6 +90,9 @@ enum PetMenu {
         }
         chars.submenu = charMenu
         menu.addItem(chars)
+        let bubbles = NSMenuItem(title: "Speech Bubbles", action: nil, keyEquivalent: "")
+        bubbles.submenu = bubbleMenu(a.bubbles, set: a.setBubbles)
+        menu.addItem(bubbles)
         let sounds = ClosureMenuItem("Sounds", icon: a.soundsOn ? "sound-on" : "sound-off", handler: a.toggleSounds)
         sounds.state = a.soundsOn ? .on : .off
         menu.addItem(sounds)
@@ -117,6 +122,26 @@ enum PetMenu {
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.image = Doodles.menuIcon("quit")
         menu.addItem(quit)
+    }
+
+    /// Each theme with a little bubble in its colors, each font in its own letters.
+    static func bubbleMenu(_ style: BubbleStyle, set: @escaping (BubbleStyle) -> Void) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(.sectionHeader(title: "Theme"))
+        for theme in BubbleTheme.allCases {
+            let item = ClosureMenuItem(theme.displayName) { set(BubbleStyle(theme: theme, font: style.font)) }
+            item.image = Bubbles.swatch(theme)
+            item.state = theme == style.theme ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.sectionHeader(title: "Font"))
+        for font in BubbleFont.allCases {
+            let item = ClosureMenuItem(font.family) { set(BubbleStyle(theme: style.theme, font: font)) }
+            item.attributedTitle = NSAttributedString(string: font.family, attributes: [.font: Bubbles.font(font, scale: 1.25)])
+            item.state = font == style.font ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
     }
 }
 #endif

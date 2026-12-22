@@ -55,6 +55,7 @@ Click the menu bar icon or right-click the pet:
 - **Stats:** need levels and how long you've been together
 - **Rename:** give the current pet a name
 - **Character:** switch between the corgi and the sheep. Each pet has its own name and stats.
+- **Speech Bubbles:** ten looks (soft colors, a dark one, a cloud, a comic strip and pixels) and eight fonts, in any mix. The pet shows you each one as you pick it.
 - **Ask for Care:** let it ask for what it needs: coming to your cursor, begging, and "I'm hungry" bubbles. Turn it off and it stops asking; its needs still show in **Stats**. On by default.
 - **Sign-in reminder:** if you sign in somewhere with a short-lived SSH certificate, it can tell you before that runs out. See [below](#sign-in-reminder).
 - **Sounds:** cartoony sound effects for petting, eating, baths, snoring, footsteps, hops and the ball. Off by default.
@@ -103,14 +104,15 @@ With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer 
 Debugging aids:
 
 - **Debug Overlay:** open the menu with Option held to get it.
-- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or, with the word `peek` or `cross` in `~/Library/Logs/DesktopPet/replay`, being put down at an outer screen edge to peek, or walking across to the next display. Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
+- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), or `ending`, `ended` and `back` (the visits about a sign-in). Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
 - **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks and update checks.
 - **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
 - **Checking art:** `scripts/check_packs.py` looks through the pet packs for clipped frames, folders that take a lot of memory and transitions that jump (needs Pillow and NumPy).
-- `Assets/`: the pet art, the doodle icons and the sound effects.
+- **Checking bubbles:** `BUBBLE_SHEET=/tmp/bubbles.png swift test --filter BubblesTests` draws every bubble theme and font (needs Xcode).
+- `Assets/`: the pet art, the doodle icons, the sound effects and the bubble fonts.
 - `scripts/sounds/`: the scripts that synthesize the sound effects from scratch.
 
 ## License
 
-The code is under the MIT License, see [LICENSE](LICENSE). The artwork and sounds in `Assets/` (corgi, sheep, doodle icons and sound effects) are not covered by the MIT License and all rights are reserved, see [ASSETS-LICENSE](ASSETS-LICENSE).
+The code is under the MIT License, see [LICENSE](LICENSE). The artwork and sounds in `Assets/` (corgi, sheep, doodle icons and sound effects) are not covered by the MIT License and all rights are reserved, see [ASSETS-LICENSE](ASSETS-LICENSE). The fonts in `Assets/Fonts` are other people's work under the SIL Open Font License; each has its license next to it.

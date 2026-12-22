@@ -85,8 +85,7 @@ extension PetController {
         if let line {
             say(line, need: need)
         } else {
-            Effects.thought(icon: Self.icon(for: need), fallback: need.emoji, on: backend.node, height: backend.bubbleHeight)
-            tagNewestBubble(need: need)
+            show(Bubbles.thought(icon: Self.icon(for: need), fallback: need.emoji, style: bubbleStyle), hold: 1.6, need: need)
         }
     }
 
@@ -111,9 +110,14 @@ extension PetController {
     func say(_ line: SpeechLibrary.Line, delay: TimeInterval = 0, need: Need? = nil) -> Bool {
         if peek != nil { return false }                // quiet while hiding behind a screen edge
         lastLine = CACurrentMediaTime()
-        Effects.say(line.text, icon: line.icon, tailRight: tailRight, on: backend.node, height: backend.bubbleHeight, delay: delay)
-        tagNewestBubble(need: need)
+        show(Bubbles.speech(line.text, icon: line.icon, style: bubbleStyle, tailRight: tailRight), delay: delay, need: need)
         return true
+    }
+
+    /// Remembers what the bubble asks for, so clicking it can give the pet that.
+    private func show(_ bubble: SKNode, hold: TimeInterval = 2.4, delay: TimeInterval = 0, need: Need?) {
+        bubble.userData = ["need": need?.rawValue ?? ""]
+        Bubbles.show(bubble, on: backend.node, height: backend.bubbleHeight, hold: hold, delay: delay)
     }
 
     /// A line from the given mood, if the bundled messages have one.
@@ -123,20 +127,14 @@ extension PetController {
         return say(line, delay: delay, need: SpeechLibrary.need(forCategory: mood))
     }
 
-    /// Remembers what the bubble just added asks for, so clicking it can give the pet that.
-    private func tagNewestBubble(need: Need?) {
-        guard let bubble = backend.node.children.last(where: { $0.name == "bubble" }) else { return }
-        bubble.userData = NSMutableDictionary(dictionary: ["need": need?.rawValue ?? ""])
-    }
-
     /// Takes away what it's saying and anything it was about to say.
     func hushBubbles() {
-        for bubble in backend.node.children where bubble.name == "bubble" { bubble.removeFromParent() }
+        for bubble in backend.node.children where bubble.name == Bubbles.nodeName { bubble.removeFromParent() }
     }
 
     /// The bubble showing right now and where it is on screen, with the need it asks about (nil: just chatting).
     func visibleBubble() -> (node: SKNode, rect: CGRect, need: Need?)? {
-        guard let b = backend.node.children.last(where: { $0.name == "bubble" && $0.alpha > 0.3 }) else { return nil }
+        guard let b = backend.node.children.last(where: { $0.name == Bubbles.nodeName && $0.alpha > 0.3 }) else { return nil }
         let f = b.calculateAccumulatedFrame(), s = drawScale
         let rect = CGRect(x: body.position.x + f.minX * s, y: body.position.y + f.minY * s,
                           width: f.width * s, height: f.height * s).insetBy(dx: -4, dy: -4)
