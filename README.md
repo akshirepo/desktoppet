@@ -64,7 +64,7 @@ Click the menu bar icon or right-click the pet:
 
 ## Sign-in reminder
 
-Some workplaces sign you in for a few hours at a time and hand you an SSH certificate that ends with the session. The pet can come over and tell you before it does, half an hour ahead and again with ten minutes left. In a call it only says the last one, from where it is. An hourglass shows next to the menu bar icon meanwhile, and the menu has the time left and a switch.
+Some workplaces sign you in for a few hours at a time and hand you an SSH certificate that ends with the session. The pet can come over and tell you before it does, half an hour ahead and again with ten minutes left. When it has run out it comes running with a scared face. In a call it only says the last one, from where it is. An hourglass shows next to the menu bar icon meanwhile, and the menu has the time left and a switch.
 
 It's off until you add `~/Library/Application Support/DesktopPet/signin.json`:
 

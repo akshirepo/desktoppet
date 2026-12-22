@@ -308,6 +308,21 @@ final class PetMindTests: XCTestCase {
         XCTAssertTrue(run(m, 6 * 60).contains(.begin(.askCare)))        // and once more when it's close
     }
 
+    func testItIsAlarmedOnlyOnceYourSignInHasRunOut() {
+        let m = signedIn(for: 2)
+        run(m, 3)
+        XCTAssertEqual(m.errand, .signIn(.last))
+        XCTAssertFalse(m.isAlarmed)
+        run(m, 60)
+        senses.mode = .grounded
+        XCTAssertTrue(run(m, 60).contains(.begin(.askCare)))
+        XCTAssertEqual(m.errand, .signIn(.over))
+        XCTAssertTrue(m.isAlarmed)
+        run(m, 20)
+        XCTAssertFalse(m.isAlarmed)
+        XCTAssertFalse(run(m, 5 * 60).contains(.begin(.askCare)))       // once is enough
+    }
+
     func testAClickOnTheReminderIsHeard() {
         let m = signedIn(for: 20)
         run(m, 3)

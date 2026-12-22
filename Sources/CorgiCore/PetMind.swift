@@ -74,6 +74,8 @@ public final class PetMind {
     public var signIn = SignInReminder()
     /// What it came over for, while `brain.current == .askCare`.
     public private(set) var errand: Errand?
+    /// Your sign-in has run out, and it's telling you with a fright on its face.
+    public var isAlarmed: Bool { errand == .signIn(.over) || callingOut?.stage == .over }
     /// What it came over to ask for.
     public var askingFor: Need? { if case .need(let n)? = errand { return n } else { return nil } }
     /// The screen is locked or asleep and nobody can see it: it rests, and a visit under way is off.

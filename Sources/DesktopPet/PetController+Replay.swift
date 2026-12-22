@@ -5,7 +5,7 @@ import CorgiCore
 /// Debug: acts something out on request (SIGUSR2), so it can be watched without waiting for it.
 extension PetController {
     /// Debug (SIGUSR2): "peek" puts it down at an outer screen edge, "cross" walks it over to the next display,
-    /// "check" checks for updates without the dialog, "signin" is the reminder that a sign-in is ending, anything else is a care visit.
+    /// "check" checks for updates without the dialog, "signin" is the reminder that a sign-in is ending and "signout" that it has, anything else is a care visit.
     func replay(_ what: String) {
         switch what {
         case "peek": replayPeek()
@@ -14,6 +14,9 @@ extension PetController {
         case "signin":
             mind.wake()
             perform(mind.visit(.signIn(.soon)))
+        case "signout":
+            mind.wake()
+            perform(mind.visit(.signIn(.over)))
         default: replayCareVisit()
         }
     }
