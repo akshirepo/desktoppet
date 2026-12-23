@@ -661,8 +661,8 @@
             "folder": "acts/bath/bliss",
             "fps": 24,
             "every": [
-              7,
-              17
+              5,
+              11
             ],
             "crop": [
               94,
@@ -675,8 +675,8 @@
             "folder": "acts/bath/bubble",
             "fps": 24,
             "every": [
-              9,
-              20
+              7,
+              15
             ],
             "crop": [
               94,
@@ -689,8 +689,8 @@
             "folder": "acts/bath/duck",
             "fps": 24,
             "every": [
-              8,
-              18
+              6,
+              13
             ],
             "crop": [
               94,
@@ -703,8 +703,8 @@
             "folder": "acts/bath/scrub",
             "fps": 24,
             "every": [
-              4,
-              10
+              1.5,
+              5
             ],
             "crop": [
               94,
@@ -717,8 +717,8 @@
             "folder": "acts/bath/splash",
             "fps": 24,
             "every": [
-              7,
-              16
+              3,
+              9
             ],
             "crop": [
               94,
