@@ -62,7 +62,7 @@ Click the menu bar icon (its face, with its eyes closed while it sleeps) or righ
 - **Sounds:** cartoony sound effects for petting, eating, baths, snoring, footsteps, hops and the ball. Off by default.
 - **Launch at Login**
 - **Check for Updates:** asks GitHub now and tells you whether you have the newest version. The app also checks by itself, 20 seconds after launch and every 6 hours.
-- **Update Available:** shows up at the top (with a small arrow next to the menu bar icon) when GitHub has a newer version. **Update and Restart** pulls, rebuilds and relaunches from the folder you built it in.
+- **Update Available:** shows up at the top (with a small arrow next to the menu bar icon) when GitHub has a newer version. **Update and Restart** downloads it, builds it and starts the new version, and the menu counts along while it does. The first time it downloads about 110 MB, later only what changed. If it doesn't work, the menu says why and you can try again; the version you have keeps running. It needs the Command Line Tools and an app in a folder you can write to, like `/Applications`. The folder you first built it in isn't needed any more.
 
 ## Sign-in reminder
 
@@ -125,7 +125,7 @@ Debugging aids:
 - **Debug Overlay:** open the menu with Option held to get it.
 - **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), or `ending`, `ended` and `back` (the visits about a sign-in). Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
 - **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks (with what the system took long to answer, when that was it) and update checks.
-- **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds.
+- **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds. `scripts/update.sh APP FOLDER` is the update itself. It works in `~/Library/Caches/DesktopPet/Source` and writes to `~/Library/Logs/DesktopPet/update.log`.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
 - **Checking art:** `scripts/check_packs.py` looks through the pet packs for clipped frames, folders that take a lot of memory, transitions that jump, acts that don't start and end on their pose and pictures that dissolve into each other (needs Pillow and NumPy).
 - **Checking bubbles:** `BUBBLE_SHEET=/tmp/bubbles.png swift test --filter BubblesTests` draws every bubble theme and font (needs Xcode).

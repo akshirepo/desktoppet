@@ -64,6 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updater.onFound = { [weak self] _ in self?.controller.announce("I have an update! It's in my menu") }
         updater.start()
         controller.onCheckForUpdates = { [weak self] in self?.checkForUpdates(quietly: true) }
+        if CommandLine.arguments.contains(Self.updatedFlag) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.controller.announce("All updated!") }
+        }
         // `DesktopPet --update-now`: check straight away and install what's found, without the dialog.
         if CommandLine.arguments.contains("--update-now") {
             updater.onFound = { [weak self] _ in self?.installUpdate() }
@@ -127,14 +130,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         relaunch()
     }
 
-    private func relaunch() {
+    private func relaunch(arguments: [String] = []) {
         save()
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
+        config.arguments = arguments
         NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, error in
             DispatchQueue.main.async {
                 if let error {
-                    NSLog("DesktopPet: relaunch failed, new character applies on next launch: \(error)")
+                    TransitionLog.append("couldn't start itself again, so it takes effect on the next launch: \(error)")
                 } else {
                     NSApp.terminate(nil)
                 }
@@ -166,15 +170,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// about to end.
     private func showBadges() {
         guard let button = statusItem?.button else { return }
-        let ending = profile.signInReminder ? controller.mind.signIn.stage(at: Date()) : nil
-        let marks = [(updater.update != nil, "↓", "update available"),
-                     (ending == .soon || ending == .last, "⏳", "\(controller.signInName ?? "sign-in") is about to run out")].filter(\.0)
-        let base = button.image == nil ? (profile.character == .sheep ? "🐑" : "🐶") : ""
         let asleep = controller.brain.current.countsAsSleep
         if faceAsleep != asleep {
             faceAsleep = asleep
             button.image = Doodles.face(sheep: profile.character == .sheep, asleep: asleep)
         }
+        let ending = profile.signInReminder ? controller.mind.signIn.stage(at: Date()) : nil
+        var arrow = ("↓", "update available")
+        if case .updating(_, let progress) = updater.state {
+            arrow = ("↓\(progress.percent)%", "updating")
+            // The menu may be open: its line counts along.
+            statusItem.menu?.item(withTag: PetMenu.updatingTag)?.title = PetMenu.updating(progress)
+        }
+        let marks = [(updater.update != nil, arrow.0, arrow.1),
+                     (ending == .soon || ending == .last, "⏳", "\(controller.signInName ?? "sign-in") is about to run out")].filter(\.0)
+        let base = button.image == nil ? (profile.character == .sheep ? "🐑" : "🐶") : ""
         button.title = base + marks.map(\.1).joined()
         button.imagePosition = .imageLeading
         button.toolTip = marks.isEmpty ? nil : "DesktopPet: " + marks.map(\.2).joined(separator: ", ")
@@ -182,9 +192,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func installUpdate() {
         guard updater.canInstall else { return }
+        controller.announce("Getting my update. I'll be right back!")
         updater.install { [weak self] ok in
-            if ok { self?.relaunch() } else { self?.controller.announce("The update didn't work. The log's in my menu") }
+            if ok { self?.relaunchUpdated() } else { self?.controller.announce("The update didn't work. My menu says why") }
         }
+    }
+
+    private static let updatedFlag = "--updated"
+
+    private func relaunchUpdated() {
+        relaunch(arguments: [Self.updatedFlag])
     }
 
     /// "Check for Updates…": asks GitHub now and says what it found. `quietly` only writes it to the log.
@@ -218,26 +235,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let u = updater.update else { return }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = u.count == 1 ? "There's an update for DesktopPet" : "There are \(u.count) updates for DesktopPet"
-        let shown = u.titles.prefix(8).map { "• \($0)" }
-        alert.informativeText = (shown + (u.titles.count > 8 ? ["and \(u.titles.count - 8) more"] : [])).joined(separator: "\n")
-        enum Choice { case install, changes, later }
+        enum Choice { case install, changes, log, later }
         var choices: [Choice] = []
-        if updater.canInstall {
-            alert.addButton(withTitle: "Update and Restart")
-            choices.append(.install)
+        if case .failed(_, let problem) = updater.state {
+            alert.messageText = "The update didn't work"
+            alert.informativeText = problem.words
+            alert.addButton(withTitle: "Try Again")
+            alert.addButton(withTitle: "Show Log")
+            choices = [.install, .log]
         } else {
-            alert.informativeText += "\n\nThe folder this copy was built from is gone, so pull and rebuild it yourself."
+            alert.messageText = u.count == 1 ? "There's an update for DesktopPet" : "There are \(u.count) updates for DesktopPet"
+            let shown = u.titles.prefix(8).map { "• \($0)" }
+            alert.informativeText = (shown + (u.titles.count > 8 ? ["and \(u.titles.count - 8) more"] : [])).joined(separator: "\n")
+            if updater.canInstall {
+                alert.addButton(withTitle: "Update and Restart")
+                choices.append(.install)
+            } else {
+                alert.informativeText += "\n\nThis copy can't replace itself where it is. Move it to Applications, or pull and rebuild it yourself."
+            }
+            alert.addButton(withTitle: "See Changes")
+            choices.append(.changes)
         }
-        alert.addButton(withTitle: "See Changes")
         alert.addButton(withTitle: "Later")
-        choices += [.changes, .later]
+        choices.append(.later)
         let index = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
         switch choices.indices.contains(index) ? choices[index] : .later {
         case .install:
             installUpdate()
         case .changes:
             NSWorkspace.shared.open(Updater.changesURL)
+        case .log:
+            NSWorkspace.shared.open(Updater.logURL)
         case .later:
             break
         }
@@ -347,7 +375,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             setCharacter: { [weak self] c in DispatchQueue.main.async { self?.switchCharacter(to: c) } },
             update: updater.state,
             showUpdate: { [weak self] in DispatchQueue.main.async { self?.showUpdate() } },
-            showUpdateLog: { NSWorkspace.shared.open(Updater.logURL) },
+            restartUpdated: { [weak self] in self?.relaunchUpdated() },
             checkForUpdates: { [weak self] in DispatchQueue.main.async { self?.checkForUpdates() } }
         )
     }

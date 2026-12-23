@@ -4,9 +4,8 @@ cd "$(dirname "$0")/.."
 # Use the Command Line Tools when present, so a freshly installed Xcode with an unaccepted license doesn't block the build.
 if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Library/Developer/CommandLineTools ]; then export DEVELOPER_DIR=/Library/Developer/CommandLineTools; fi
 swift build -c release
-# The commit and clone it was built from, so the app can tell when GitHub has something newer and update itself.
+# The commit it was built from, so the app can tell when GitHub has something newer.
 COMMIT="${DP_COMMIT:-$(git rev-parse HEAD 2>/dev/null || true)}"
-SOURCE_DIR="$(pwd)"
 APP=build/DesktopPet.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -15,6 +14,7 @@ cp -R Assets/Doodles "$APP/Contents/Resources/Doodles"
 cp -R Assets/Sounds "$APP/Contents/Resources/Sounds"
 cp -R Assets/Bubbles "$APP/Contents/Resources/Bubbles"
 cp -R Assets/Fonts "$APP/Contents/Resources/Fonts"
+cp scripts/update.sh "$APP/Contents/Resources/update.sh"
 ICONSET=build/AppIcon.iconset
 rm -rf "$ICONSET" && mkdir -p "$ICONSET"
 for px in 16 32 128 256 512; do
@@ -39,7 +39,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>DPCommit</key><string>$COMMIT</string>
-  <key>DPSourceDir</key><string>$SOURCE_DIR</string>
 </dict>
 </plist>
 PLIST

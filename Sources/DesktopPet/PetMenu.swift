@@ -46,27 +46,32 @@ struct PetMenuActions {
     var setCharacter: (Character) -> Void
     var update: Updater.State
     var showUpdate: () -> Void
-    var showUpdateLog: () -> Void
+    var restartUpdated: () -> Void
     var checkForUpdates: () -> Void
 }
 
 enum PetMenu {
+    static let updatingTag = 1
+
+    static func updating(_ progress: UpdateProgress) -> String { "Updating… \(progress.percent)% (\(progress.step.words))" }
+
     static func populate(_ menu: NSMenu, _ a: PetMenuActions) {
         menu.removeAllItems()
         switch a.update {
         case .upToDate:
             break
-        case .available(let u), .failed(let u):
-            let item = ClosureMenuItem("Update Available (\(u.count) new)…", handler: a.showUpdate)
-            item.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: "Update")
-            menu.addItem(item)
-            if case .failed = a.update { menu.addItem(ClosureMenuItem("Update Failed: Show Log", handler: a.showUpdateLog)) }
-            menu.addItem(.separator())
-        case .updating:
-            let item = NSMenuItem(title: "Updating…", action: nil, keyEquivalent: "")
+        case .available(let u):
+            addUpdateItem("Update Available (\(u.count) new)…", symbol: "arrow.down.circle.fill", to: menu, handler: a.showUpdate)
+        case .updating(_, let progress):
+            let item = NSMenuItem(title: updating(progress), action: nil, keyEquivalent: "")
             item.isEnabled = false
+            item.tag = updatingTag
             menu.addItem(item)
             menu.addItem(.separator())
+        case .failed:
+            addUpdateItem("The Update Didn't Work…", symbol: "exclamationmark.triangle.fill", to: menu, handler: a.showUpdate)
+        case .installed:
+            addUpdateItem("Restart to Finish the Update", symbol: "arrow.clockwise.circle.fill", to: menu, handler: a.restartUpdated)
         }
         menu.addItem(ClosureMenuItem("Feed", icon: "feed", handler: a.feed))
         menu.addItem(ClosureMenuItem("Water", icon: "water", handler: a.water))
@@ -114,7 +119,10 @@ enum PetMenu {
         }
         menu.addItem(.separator())
         let check = ClosureMenuItem("Check for Updates…", handler: a.checkForUpdates)
-        if case .updating = a.update { check.isEnabled = false }
+        switch a.update {
+        case .updating, .installed: check.isEnabled = false
+        default: break
+        }
         menu.addItem(check)
         let login = ClosureMenuItem("Launch at Login", handler: a.toggleLogin)
         login.state = a.loginOn ? .on : .off
@@ -123,6 +131,13 @@ enum PetMenu {
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.image = Doodles.menuIcon("quit")
         menu.addItem(quit)
+    }
+
+    private static func addUpdateItem(_ title: String, symbol: String, to menu: NSMenu, handler: @escaping () -> Void) {
+        let item = ClosureMenuItem(title, handler: handler)
+        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Update")
+        menu.addItem(item)
+        menu.addItem(.separator())
     }
 
     /// Each theme with a little bubble in its colors, each font in its own letters.

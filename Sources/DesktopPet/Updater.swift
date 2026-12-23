@@ -2,14 +2,16 @@
 import AppKit
 import CorgiCore
 
-/// Looks on GitHub for commits newer than this build, and installs them by pulling and rebuilding the clone it was
-/// built from. `bundle.sh` records that commit and folder in Info.plist as DPCommit and DPSourceDir.
+/// Looks on GitHub for commits newer than this build (`bundle.sh` records its commit in Info.plist as DPCommit) and
+/// installs them: `update.sh` downloads the source to a folder of its own, builds it and swaps the app.
 final class Updater {
     enum State: Equatable {
         case upToDate
         case available(AvailableUpdate)
-        case updating(AvailableUpdate)
-        case failed(AvailableUpdate)
+        case updating(AvailableUpdate, UpdateProgress)
+        case failed(AvailableUpdate, UpdateProblem)
+        /// The new version is in place and this one is still running.
+        case installed(AvailableUpdate)
     }
 
     private(set) var state: State = .upToDate {
@@ -20,24 +22,31 @@ final class Updater {
     var onFound: ((AvailableUpdate) -> Void)?
 
     let builtCommit = (Bundle.main.object(forInfoDictionaryKey: "DPCommit") as? String).flatMap { $0.isEmpty ? nil : $0 }
-    let sourceDir = (Bundle.main.object(forInfoDictionaryKey: "DPSourceDir") as? String).map { URL(fileURLWithPath: $0) }
+    private let script = Resources.url("update.sh")
     static let logURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Logs/DesktopPet/update.log")
     static let changesURL = URL(string: "https://github.com/\(UpdateCheck.repo)/commits/\(UpdateCheck.branch)")!
     private var timer: Timer?
     private var announced: String?
+    private var run: UpdateRun?
 
     var update: AvailableUpdate? {
         switch state {
         case .upToDate: return nil
-        case .available(let u), .updating(let u), .failed(let u): return u
+        case .available(let u), .updating(let u, _), .failed(let u, _), .installed(let u): return u
         }
     }
 
-    /// The clone is still there, so it can update itself; otherwise it can only point at GitHub.
+    /// It's an app somewhere it may be replaced. Otherwise it can only point at GitHub.
     var canInstall: Bool {
-        sourceDir.map { FileManager.default.isExecutableFile(atPath: $0.appendingPathComponent("scripts/bundle.sh").path) } ?? false
+        let app = Bundle.main.bundleURL
+        return script != nil && app.pathExtension == "app"
+            && FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path)
     }
+
+    /// Where updates are downloaded and built. macOS may empty it; then the next update downloads everything again.
+    private static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("DesktopPet/Source", isDirectory: true)
 
     func start() {
         guard builtCommit != nil else {
@@ -91,7 +100,10 @@ final class Updater {
     }
 
     private func found(_ update: AvailableUpdate?) {
-        if case .updating = state { return }
+        switch state {
+        case .updating, .installed: return
+        default: break
+        }
         guard let update else {
             state = .upToDate
             return
@@ -104,56 +116,19 @@ final class Updater {
         }
     }
 
-    /// Pulls, rebuilds and swaps in the new app, then calls `done(true)` so the caller can relaunch it.
-    /// The output goes to `logURL`.
+    /// Puts the new version in place, then calls `done(true)` so the caller can relaunch it.
     func install(done: @escaping (Bool) -> Void) {
-        guard let update, let source = sourceDir, canInstall else { return done(false) }
-        state = .updating(update)
-        TransitionLog.append("update: pulling and rebuilding in \(source.path)")
-        let script = """
-        set -euo pipefail
-        echo "== $(date) updating from $1"
-        cd "$1"
-        git pull --ff-only origin \(UpdateCheck.branch)
-        ./scripts/bundle.sh
-        case "$3" in *.app) ;; *) echo "not replacing $3"; exit 1 ;; esac
-        if [ "$2" != "$3" ]; then
-          rm -rf "$3.new"
-          ditto "$2" "$3.new"
-          rm -rf "$3"
-          mv "$3.new" "$3"
-        fi
-        echo "== updated"
-        """
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = ["-c", script, "update", source.path,
-                             source.appendingPathComponent("build/DesktopPet.app").path, Bundle.main.bundleURL.path]
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
-        process.environment = env
-        let fm = FileManager.default
-        try? fm.createDirectory(at: Self.logURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !fm.fileExists(atPath: Self.logURL.path) { fm.createFile(atPath: Self.logURL.path, contents: nil) }
-        let log = try? FileHandle(forWritingTo: Self.logURL)
-        _ = try? log?.seekToEnd()
-        process.standardOutput = log
-        process.standardError = log
-        process.terminationHandler = { [weak self] p in
-            DispatchQueue.main.async {
-                try? log?.close()
-                let ok = p.terminationStatus == 0
-                TransitionLog.append(ok ? "update: installed \(update.latest.prefix(7))" : "update: failed (see update.log)")
-                self?.state = ok ? .upToDate : .failed(update)
-                done(ok)
-            }
-        }
-        do {
-            try process.run()
-        } catch {
-            NSLog("DesktopPet: couldn't start the update: \(error)")
-            state = .failed(update)
-            done(false)
+        guard let update, let script, canInstall, run == nil else { return done(false) }
+        let run = UpdateRun(script: script, arguments: [Bundle.main.bundleURL.path, Self.folder.path], log: Self.logURL)
+        self.run = run
+        state = .updating(update, run.progress)
+        TransitionLog.append("update: getting \(update.latest.prefix(7))")
+        run.onProgress = { [weak self] in self?.state = .updating(update, $0) }
+        run.start { [weak self] problem in
+            TransitionLog.append(problem.map { "update: \($0) (see update.log)" } ?? "update: installed \(update.latest.prefix(7))")
+            self?.run = nil
+            self?.state = problem.map { .failed(update, $0) } ?? .installed(update)
+            done(problem == nil)
         }
     }
 }
