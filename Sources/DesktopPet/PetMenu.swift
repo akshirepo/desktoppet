@@ -83,7 +83,8 @@ enum PetMenu {
         let charMenu = NSMenu()
         charMenu.autoenablesItems = false
         for c in Character.allCases {
-            let item = ClosureMenuItem(c.displayName, icon: c == .sheep ? "sheep" : "corgi") { a.setCharacter(c) }
+            let item = ClosureMenuItem(c.displayName) { a.setCharacter(c) }
+            item.image = Doodles.face(sheep: c == .sheep)
             item.state = c == a.character ? .on : .off
             item.isEnabled = a.characterAvailable(c)
             charMenu.addItem(item)

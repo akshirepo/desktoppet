@@ -50,7 +50,7 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
 
 ### Menu
 
-Click the menu bar icon or right-click the pet:
+Click the menu bar icon (its face, with its eyes closed while it sleeps) or right-click the pet:
 
 - **Feed, Water, Play Ball, Chase Me, Bath, Nap**
 - **Stats:** need levels and how long you've been together

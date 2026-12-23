@@ -50,11 +50,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let icon = Doodles.statusIcon(sheep: profile.character == .sheep) {
-            statusItem.button?.image = icon
-        } else {
-            statusItem.button?.title = profile.character == .sheep ? "🐑" : "🐶"
-        }
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -164,7 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return "\(name) Reminder (\(SignInReminder.words(for: left)) left)"
     }
 
-    /// Little marks next to the menu bar icon: an arrow while an update is waiting, an hourglass while a sign-in is
+    /// Which face the menu bar shows. Nil before there is one.
+    private var faceAsleep: Bool?
+
+    /// The menu bar icon: its face, eyes closed while it sleeps, and little marks next to that: an arrow while an update is waiting, an hourglass while a sign-in is
     /// about to end.
     private func showBadges() {
         guard let button = statusItem?.button else { return }
@@ -172,6 +170,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let marks = [(updater.update != nil, "↓", "update available"),
                      (ending == .soon || ending == .last, "⏳", "\(controller.signInName ?? "sign-in") is about to run out")].filter(\.0)
         let base = button.image == nil ? (profile.character == .sheep ? "🐑" : "🐶") : ""
+        let asleep = controller.brain.current.countsAsSleep
+        if faceAsleep != asleep {
+            faceAsleep = asleep
+            button.image = Doodles.face(sheep: profile.character == .sheep, asleep: asleep)
+        }
         button.title = base + marks.map(\.1).joined()
         button.imagePosition = .imageLeading
         button.toolTip = marks.isEmpty ? nil : "DesktopPet: " + marks.map(\.2).joined(separator: ", ")

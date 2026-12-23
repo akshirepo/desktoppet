@@ -41,9 +41,9 @@ enum Doodles {
         sized(image("menu/color/48/\(name).png"), size: size)
     }
 
-    /// Menu bar icon for the current character.
-    static func statusIcon(sheep: Bool) -> NSImage? {
-        template(image(sheep ? "status/black/44/sheep.png" : "status/black/44/corgi.png"), size: 18)
+    /// The pet's face, for the menu bar and the Character menu. Its eyes are closed while it sleeps.
+    static func face(sheep: Bool, asleep: Bool = false, size: CGFloat = 18) -> NSImage? {
+        template(image("status/" + (sheep ? "sheep" : "corgi") + (asleep ? "-asleep" : "") + ".svg"), size: size)
     }
 
     private static func sized(_ img: NSImage?, size: CGFloat) -> NSImage? {
