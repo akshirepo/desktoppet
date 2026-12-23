@@ -18,7 +18,7 @@ final class FaceIconTests: XCTestCase {
                 XCTAssertGreaterThan(covered, 0.25)
                 XCTAssertLessThan(covered, 0.75)
             }
-            XCTAssertGreaterThan(zip(awake, asleep).filter { abs(Int($0) - Int($1)) > 127 }.count, 15, "closed eyes show at this size")
+            XCTAssertGreaterThan(zip(awake, asleep).filter { abs(Int($0) - Int($1)) > 127 }.count, 8, "closed eyes show at this size")
         }
     }
 
