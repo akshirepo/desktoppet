@@ -66,7 +66,7 @@ final class AnimationManifestTests: XCTestCase {
         XCTAssertEqual(animState(for: .watchTV, mode: .grounded, isMoving: false), .watch)
         XCTAssertEqual(animState(for: .yawn, mode: .grounded, isMoving: false), .yawn)
         XCTAssertEqual(animState(for: .idleSleep, mode: .grounded, isMoving: false), .sleep)
-        XCTAssertEqual(animState(for: .playBallHome, mode: .grounded, isMoving: false), .kick)
+        XCTAssertEqual(animState(for: .playBall, mode: .grounded, isMoving: false), .kick)
     }
 
     func testNewStatesFallBackToIdleInOldPacks() throws {

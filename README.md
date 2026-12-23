@@ -35,7 +35,7 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
   It rides along when you move the window and lets go after 30 to 40 minutes, or when the window closes.
 
   Drop it next to the left or right edge of a display and it slips just past the edge of the screen and peeks back in. Near the floor it pokes its head and a front leg back out; higher up it hangs on to the screen edge with both paws, head peeking in. While it's hidden it stays quiet: no bubbles, hearts or walking around. It comes back out after 30 to 40 minutes; pick it up to end it early. Where two displays meet side by side there's no edge to hide behind, so it doesn't peek there.
-- **Home:** the bottom-right corner of your desktop. It hangs out there reading, listening to music, watching TV and playing with its ball.
+- **Home:** the bottom-right corner of your desktop. It hangs out there reading, listening to music, watching TV and playing with its ball. When you play ball it stays where it caught it and kicks it around there; it wanders home later.
 - **Idle:** leave the Mac alone for 90 seconds, or watch something full screen, and it falls asleep.
 - **Hello:** come back to the Mac and it's pleased to see you: a wag after a short break, a wave and a few words after an hour, "Good morning" on a new day. It lets you settle in for ten minutes before it asks for anything. It also counts the days: a week together, a month, every hundred days and every year. New levels get a little cheer.
 - **Calls:** while an app is using your microphone it stays put, asks for nothing and makes no sound. It only checks whether a microphone is on; it never listens, and macOS doesn't ask for permission.

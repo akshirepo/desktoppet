@@ -320,8 +320,8 @@ final class PetController {
     /// The executor says the current behavior is done.
     func stepFinished() {
         if brain.current == .ballChase && executor.carryingBall {
-            brain.interrupt(with: .playBallHome, duration: Double.random(in: 8...15))
-            beginBehavior(.playBallHome)
+            brain.interrupt(with: .playBall, duration: Double.random(in: 8...15))
+            beginBehavior(.playBall)
             return
         }
         brain.finishCurrent()

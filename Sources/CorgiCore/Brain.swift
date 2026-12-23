@@ -3,7 +3,7 @@ import Foundation
 public enum Behavior: String, CaseIterable {
     case idle, walk, sit, sleep, zoomies, chaseCursor, hopToWindow, beg
     case eat, drink, fetch, bath, dangle, fall, greet
-    case goHome, read, readSleep, music, watchTV, wave, turnAround, playBallHome
+    case goHome, read, readSleep, music, watchTV, wave, turnAround, playBall
     case yawn, idleSleep, chaseMe, ballChase
     /// Came to the cursor to ask for something it needs (food, a bath, play or a nap).
     case askCare
@@ -16,14 +16,14 @@ public enum Behavior: String, CaseIterable {
     /// Behaviors the brain picks on its own. The rest only happen through `interrupt`.
     public static let autonomous: [Behavior] = [
         .idle, .walk, .sit, .sleep, .zoomies, .chaseCursor, .hopToWindow,
-        .goHome, .read, .music, .watchTV, .wave, .turnAround, .playBallHome, .ballChase,
+        .goHome, .read, .music, .watchTV, .wave, .turnAround, .playBall, .ballChase,
     ]
 
     /// Behaviors during which energy refills at the asleep rate.
     public var countsAsSleep: Bool { self == .sleep || self == .readSleep || self == .idleSleep }
 
     /// Quiet things it does at home when nobody's around.
-    public static let hobbies: Set<Behavior> = [.read, .music, .watchTV, .playBallHome]
+    public static let hobbies: Set<Behavior> = [.read, .music, .watchTV, .playBall]
 
     /// Over in a moment. A hobby it was in the middle of goes on afterwards.
     public static let interludes: Set<Behavior> = [.arrive, .beg, .greet, .askCare]
@@ -32,7 +32,7 @@ public enum Behavior: String, CaseIterable {
     public var exertion: Exertion {
         switch self {
         case .zoomies, .chaseMe, .ballChase, .fetch, .chaseCursor: return .hard
-        case .walk, .hopToWindow, .goHome, .playBallHome, .greet, .askCare, .arrive: return .light
+        case .walk, .hopToWindow, .goHome, .playBall, .greet, .askCare, .arrive: return .light
         default: return .rest
         }
     }
@@ -44,7 +44,7 @@ public struct BrainConfig {
         .idle: 4...10, .walk: 3...8, .sit: 6...14, .sleep: 60...180,
         .zoomies: 4...8, .chaseCursor: 5...5, .hopToWindow: 6...8, .beg: 5...6,
         .goHome: 30...30, .read: 20...60, .readSleep: 30...90, .music: 20...60, .watchTV: 30...90,
-        .wave: 2...2, .turnAround: 3...5, .playBallHome: 8...15, .ballChase: 30...30,
+        .wave: 2...2, .turnAround: 3...5, .playBall: 8...15, .ballChase: 30...30,
         .yawn: 2.5...3, .cling: 1800...2400,
     ]
     /// And while you're busy with something else: it settles down with a book for minutes at a time, so it isn't
@@ -134,11 +134,11 @@ public final class Brain {
         if isEngaged(ctx) {
             w = [.idle: 3, .walk: 3, .sit: 4, .chaseCursor: playful ? 2.5 : 1.5, .wave: 1.5, .turnAround: 0.7,
                  .zoomies: playful ? 1.5 : 0.3, .hopToWindow: playful ? 1.5 : 0.7,
-                 .read: 0.3, .music: 0.3, .watchTV: 0.3, .playBallHome: 0.7]
+                 .read: 0.3, .music: 0.3, .watchTV: 0.3, .playBall: 0.7]
         } else {
             w = [.idle: 1, .walk: ctx.atHome ? 0.8 : 1.5, .sit: 2, .chaseCursor: 0, .wave: 0.2, .turnAround: 0.3,
                  .zoomies: playful ? 0.3 : 0, .hopToWindow: playful ? 0.7 : 0.3,
-                 .read: 3, .music: 3, .watchTV: 3, .playBallHome: 0.6,
+                 .read: 3, .music: 3, .watchTV: 3, .playBall: 0.6,
                  .goHome: ctx.atHome || ctx.stayPut ? 0 : min(6, max(0, ctx.secondsAwayFromHome) / 60),
                  .ballChase: ctx.bored ? 0.5 : 0]
         }
@@ -152,7 +152,7 @@ public final class Brain {
         w[.sleep] = n.energy < 50 ? (50 - n.energy) / 5 : 0
         if n.energy < ctx.lowThreshold {
             w[.sleep]! += 10
-            for b in [Behavior.zoomies, .chaseCursor, .hopToWindow, .music, .wave, .turnAround, .playBallHome, .ballChase] {
+            for b in [Behavior.zoomies, .chaseCursor, .hopToWindow, .music, .wave, .turnAround, .playBall, .ballChase] {
                 w[b] = 0
             }
         }
@@ -240,7 +240,7 @@ public final class Brain {
     public func interrupt(with behavior: Behavior, duration: TimeInterval) {
         if !Behavior.interludes.contains(behavior) {
             unfinished = nil
-        } else if Behavior.hobbies.contains(current), current != .playBallHome {
+        } else if Behavior.hobbies.contains(current), current != .playBall {
             unfinished = (current, remaining)
         } else if !Behavior.interludes.contains(current) {
             unfinished = nil

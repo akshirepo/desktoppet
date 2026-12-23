@@ -116,13 +116,13 @@ final class RoamSteeringTests: XCTestCase {
         XCTAssertEqual(body.mode, .roaming)
     }
 
-    func testBallChaseCatchesCarriesHomeAndDrops() {
+    func testItComesDownWithTheBallWhereItCaughtIt() {
         let ex = BehaviorExecutor(rng: SeededRandom(seed: 1))
         ex.home = CGPoint(x: 1360, y: 0)
-        var catches = 0
-        ex.onBallCaught = { catches += 1 }
+        var catches = 0, caughtAt = CGPoint.zero
         let ball = Ball(start: CGPoint(x: 200, y: 600), screens: [screen0], rng: SeededRandom(seed: 9))
         let body = Body(position: CGPoint(x: 1000, y: 0))
+        ex.onBallCaught = { catches += 1; caughtAt = body.position }
         _ = body.step(dt: dt, world: world)
         ex.begin(.ballChase, body: body, world: world, cursor: .zero)
         var done = false
@@ -138,7 +138,7 @@ final class RoamSteeringTests: XCTestCase {
         XCTAssertEqual(catches, 1)
         XCTAssertTrue(ex.carryingBall)
         XCTAssertEqual(body.mode, .grounded)
-        XCTAssertEqual(body.position.x, 1360, accuracy: 15)
+        XCTAssertEqual(body.position.x, caughtAt.x, accuracy: 15, "not off home with it")
     }
 
     /// It's thrown from right by its nose. It has to fly a bit before it counts as a catch.

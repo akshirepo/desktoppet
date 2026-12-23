@@ -172,7 +172,7 @@ public func animState(for behavior: Behavior, mode: BodyMode, isMoving: Bool,
     case .music: return .music
     case .watchTV: return .watch
     case .yawn: return .yawn
-    case .playBallHome: return .kick
+    case .playBall: return .kick
     default: return .idle
     }
 }

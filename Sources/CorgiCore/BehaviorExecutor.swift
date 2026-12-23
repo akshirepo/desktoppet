@@ -31,7 +31,10 @@ public final class BehaviorExecutor {
     /// and it has caught its breath, so a cursor that moves a little doesn't have it up and down.
     private static let caughtDistance: CGFloat = 30, chaseAgainDistance: CGFloat = 140, breatherSteps = 20
     private var breather: Int?
-    private enum BallPhase { case chasing, carrying, dropping }
+    private enum BallPhase { case chasing, holding, dropping }
+    /// How long it hangs in the air hugging the ball it caught, a little over a second.
+    private static let hugSteps = 36
+    private var hugged = 0
     private var ballPhase: BallPhase = .chasing
     private var rng: any RandomNumberGenerator
     private var zoomDirection: CGFloat = 1
@@ -68,6 +71,7 @@ public final class BehaviorExecutor {
         homeLeapDirection = nil
         carryingBall = false
         ballPhase = .chasing
+        hugged = 0
         isVisiting = false
         stillSteps = 0
         breather = nil
@@ -391,8 +395,8 @@ public final class BehaviorExecutor {
         return false
     }
 
-    /// Chase the ball (mouth 30pt above the feet), carry it above home, then drop to the floor.
-    /// Returns true when the ball is gone before the catch, or after landing with it.
+    /// Chase the ball (mouth 30pt above the feet), hug it, then come down with it right there, to play where it was
+    /// caught. Returns true when the ball is gone before the catch.
     private func stepBallChase(body: Body, world: World) -> Bool {
         switch ballPhase {
         case .chasing:
@@ -400,7 +404,7 @@ public final class BehaviorExecutor {
             guard let ball = ballPosition else { return true }
             let mouth = CGPoint(x: body.position.x, y: body.position.y + 30)
             if !ballJustThrown && hypot(ball.x - mouth.x, ball.y - mouth.y) <= catchRadius {
-                ballPhase = .carrying
+                ballPhase = .holding
                 carryingBall = true
                 onBallCaught?()
             } else {
@@ -409,17 +413,12 @@ public final class BehaviorExecutor {
                 body.roam(toward: world.roamWaypoint(from: body.position, to: goal, headroom: body.config.roamHeadroom),
                           speed: body.config.runSpeed)
             }
-        case .carrying:
-            guard body.mode == .roaming else { return false }
-            let requested = home.map { CGPoint(x: $0.x, y: $0.y + 60) } ?? body.position
-            let target = nearestPoint(to: requested, in: world.roamingScreens(headroom: body.config.roamHeadroom))
-            if hypot(target.x - body.position.x, target.y - body.position.y) < 10 {
-                body.stopRoaming(gently: true)
-                ballPhase = .dropping
-            } else {
-                body.roam(toward: world.roamWaypoint(from: body.position, to: target, headroom: body.config.roamHeadroom),
-                          speed: body.config.runSpeed)
-            }
+        case .holding:
+            body.hover()
+            hugged += 1
+            guard hugged > Self.hugSteps else { return false }
+            body.stopRoaming(gently: true)
+            ballPhase = .dropping
         case .dropping:
             break
         }

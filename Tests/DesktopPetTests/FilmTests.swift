@@ -70,7 +70,7 @@ final class FilmTests: XCTestCase {
                 set.throwBall(at: CGPoint(x: 440, y: 205))
                 set.fly(to: CGPoint(x: 420, y: 170), 0.8)
                 set.catchBall()
-                set.fly(to: CGPoint(x: 300, y: 90), 4, as: .holdBall)
+                set.fly(to: CGPoint(x: 420, y: 170), 1.2, as: .holdBall)
                 set.body.stopRoaming(gently: true)
                 set.comeDown(as: .holdBall)
                 set.pose(.kick, 4)
