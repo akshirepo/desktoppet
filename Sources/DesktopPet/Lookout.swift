@@ -58,7 +58,7 @@ final class Lookout: WindowListProvider {
     }
 
     /// Normal windows on screen, front to back, and the idle time. Neither needs a permission.
-    static func look(primaryHeight: CGFloat) -> Sight {
+    @Sendable static func look(primaryHeight: CGFloat) -> Sight {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
         let own = ProcessInfo.processInfo.processIdentifier
         let windows = (list ?? []).compactMap { info -> WindowInfo? in

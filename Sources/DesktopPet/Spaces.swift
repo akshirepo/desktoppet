@@ -14,7 +14,7 @@ enum Spaces {
         .map { unsafeBitCast($0, to: CopyDisplaySpaces.self) }
 
     /// Display UUID (or "Main" when all displays share Spaces) to the index of its current Space.
-    static func current() -> [String: Int] {
+    @Sendable static func current() -> [String: Int] {
         guard let main = mainConnection, let copy = copyDisplaySpaces,
               let list = copy(main())?.takeRetainedValue() as? [[String: Any]] else { return [:] }
         var out: [String: Int] = [:]
