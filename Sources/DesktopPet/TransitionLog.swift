@@ -15,12 +15,13 @@ enum TransitionLog {
         return f
     }()
 
-    /// Asks the system for something and says so when the answer kept the pet waiting long enough to see it freeze.
-    static func timed<T>(_ what: String, _ ask: () -> T) -> T {
+    /// Asks the system for something and says so when the answer took longer than `limit`. The default is as long as
+    /// the pet can be kept waiting before you see it freeze.
+    static func timed<T>(_ what: String, over limit: TimeInterval = 0.05, _ ask: () -> T) -> T {
         let start = CACurrentMediaTime()
         let answer = ask()
         let took = CACurrentMediaTime() - start
-        if took > 0.05 { append("waited \(Int(took * 1000))ms for \(what)") }
+        if took > limit { append("macOS took \(Int(took * 1000))ms to answer about \(what)") }
         return answer
     }
 

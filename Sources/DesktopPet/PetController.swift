@@ -10,6 +10,7 @@ final class PetController {
     var brain: Brain { mind.brain }
     let executor = BehaviorExecutor()
     let world: World
+    private let lookout = Lookout()
     let body: Body
     let backend: AnimationBackend
     let overlays: OverlayManager
@@ -64,8 +65,6 @@ final class PetController {
     let hover = HoverPet()
     private var glance = Glance()
     private let calls = CallDetector()
-    /// Looked up twice a second, with the windows.
-    private var idleSeconds: TimeInterval = 0
     private var fullScreen = false
     var lastClickPet: CFTimeInterval = 0
     /// What to call the sign-in it keeps an eye on. Nil when none is set up.
@@ -96,7 +95,7 @@ final class PetController {
         overlays = OverlayManager(corgiNode: backend.node)
         playback.trace = { TransitionLog.append($0) }
         let frames = NSScreen.screens.map(\.visibleFrame)
-        world = World(provider: CGWindowListProvider(), screens: frames, bodyBounds: backend.movementBounds)
+        world = World(provider: lookout, screens: frames, bodyBounds: backend.movementBounds)
         world.setScreens(frames, fullFrames: NSScreen.screens.map(\.frame))
         displayScales = Self.physicalScales()
         let vf = HomeTracker.cornerScreenIndex(frames).map { frames[$0] } ?? .zero
@@ -133,20 +132,21 @@ final class PetController {
     var lastSizeLog: CFTimeInterval = 0
 
     func start() {
-        world.refresh()
-        worldTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.refreshWorld() }
+        watchWorld()
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.refreshWorld() }
+        ) { [weak self] _ in self?.lookAround() }
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in self?.screensChanged() }
         recorder.listen()
         recorder.onReplay = { [weak self] in self?.replay($0) }
-        spaces = Spaces.current()
+        lookout.desktops { [weak self] in self?.spaces = $0 }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.spaceChanged() }
+        ) { [weak self] _ in
+            self?.lookout.desktops { self?.spaceChanged(to: $0) }
+        }
         calls.start()
         setRate(30)
         let distributed = DistributedNotificationCenter.default()
@@ -185,12 +185,22 @@ final class PetController {
             timerFPS = 0
         } else {
             lastTick = CACurrentMediaTime()
+            worldTimer?.invalidate()
+            freezeWatch?.pause()
             setRate(30)
         }
     }
+            watchWorld()
 
     private func setRate(_ fps: Int) {
         // Which displays are busy changes as the pet moves, so the overlays are told every time.
+    /// Looks around twice a second, starting now.
+    private func watchWorld() {
+        worldTimer?.invalidate()
+        worldTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.lookAround() }
+        lookAround()
+    }
+
         overlays.setFPS(fps, everywhere: ball != nil || debug.enabled || body.mode == .held)
         guard fps != timerFPS else { return }
         timerFPS = fps
@@ -216,9 +226,14 @@ final class PetController {
         if body.keepOnScreen(world, gripBounds: grip) == .startedFalling { fell() }
     }
 
-    func refreshWorld() {
+    private func lookAround() {
+        lookout.look { [weak self] in self?.worldSeen() }
+    }
+
+    /// Takes in what the lookout saw: a window it's on may have moved or closed.
+    private func worldSeen() {
         refreshScreenBounds()
-        let update = TransitionLog.timed("the windows") { world.refresh() }
+        let update = world.refresh()
         if body.mode == .clinging {
             if body.followCling(world) == .startedFalling { fell() }
         } else if body.apply(update) == .startedFalling {
@@ -226,7 +241,6 @@ final class PetController {
         }
         clampBody()
         sounds.muted = calls.inCall
-        idleSeconds = TransitionLog.timed("the idle time") { userIdleSeconds }
         fullScreen = isFullScreen(frontWindow: world.windows.first?.frame, screenFrames: NSScreen.screens.map(\.frame))
     }
 
@@ -244,10 +258,10 @@ final class PetController {
 
     /// Switched to another Space (a three-finger swipe, Ctrl-arrow, Mission Control). The overlay is on every Space,
     /// so instead of just being there it runs in from the side the old Space slid off to.
-    private func spaceChanged() {
+    private func spaceChanged(to now: [String: Int]) {
         let before = spaces
-        spaces = TransitionLog.timed("the desktops", Spaces.current)
-        defer { refreshWorld() }
+        spaces = now
+        defer { lookAround() }
         guard let i = world.display(at: body.position), NSScreen.screens.indices.contains(i),
               let floor = world.ground(of: i) else { return }
         let key = Spaces.key(of: NSScreen.screens[i], in: spaces)
@@ -325,11 +339,6 @@ final class PetController {
             return
         }
         brain.finishCurrent()
-    }
-
-    /// Seconds since any keyboard or mouse event. Needs no permission.
-    private var userIdleSeconds: TimeInterval {
-        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
     }
 
     func tick() {
@@ -437,7 +446,7 @@ final class PetController {
 
     private func senses(at now: CFTimeInterval) -> PetMind.Senses {
         var s = PetMind.Senses()
-        s.idleSeconds = idleSeconds
+        s.idleSeconds = lookout.latest.idleSeconds
         s.fullScreen = fullScreen
         s.inCall = calls.inCall
         s.mode = body.mode

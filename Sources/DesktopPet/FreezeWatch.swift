@@ -44,6 +44,13 @@ final class FreezeWatch: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// The pet stops ticking on purpose (the screen is off): nothing to tell until the next tick.
+    func pause() {
+        lock.lock()
+        told = true
+        lock.unlock()
+    }
+
     private func look() {
         lock.lock()
         let stuck = CACurrentMediaTime() - beat
