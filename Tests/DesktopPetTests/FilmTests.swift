@@ -77,7 +77,7 @@ final class FilmTests: XCTestCase {
             }),
             ("askTurn", { $0.pose(.sit, 0.5); $0.pose(.beg, 4); $0.body.face(right: false); $0.pose(.beg, 4) }),
             ("scared", { $0.pose(.idle, 0.5); $0.pose(.scared, 16); $0.pose(.idle, 1) }),
-            ("bath", { $0.pose(.idle, 1); $0.pose(.bath, 5); $0.pose(.idle, 2) }),
+            ("bath", { $0.pose(.idle, 1); $0.pose(.bath, 17); $0.pose(.idle, 2) }),
             ("window", { set in
                 for spot in [AnimState.clingPeek, .clingSit, .clingHang, .clingLeft, .clingRight] { set.cling(spot, 16) }
             }),

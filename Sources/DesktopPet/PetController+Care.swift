@@ -60,10 +60,28 @@ extension PetController {
     func bath() {
         mind.wake()
         mind.gotAttention()
-        brain.interrupt(with: .bath, duration: 4)
+        brain.interrupt(with: .bath, duration: Self.bathSeconds)
         beginBehavior(.bath)
         needs.bath()
-        Effects.floatDoodle("sparkles", fallback: "🫧", on: backend.node, height: backend.size.height, count: 5)
+    }
+
+    /// Long enough for a few of the things it does in there.
+    static let bathSeconds = 17.0
+
+    /// A splash when it lands in the tub, and a sparkle once it's out and has shaken itself dry.
+    func followBath() {
+        if playback.currentState == .bath {
+            guard !inTub else { return }
+            inTub = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                guard let self, self.playback.currentState == .bath else { return }
+                self.sounds.play(.bath)
+            }
+        } else if inTub, playback.transitionTarget == nil {
+            inTub = false
+            guard body.mode == .grounded else { return }
+            Effects.floatDoodle("sparkles", fallback: "✨", on: backend.node, height: backend.size.height, count: 5)
+        }
     }
 
     func nap() {

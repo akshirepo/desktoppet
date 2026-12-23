@@ -41,6 +41,8 @@ final class PetController {
     /// The current click started on a bubble, so its release isn't a pet.
     var bubbleTapped = false
 
+    /// Taking a bath, from the hop in until it's out and dry (`followBath`).
+    var inTub = false
     /// When the eating or drinking loop first showed, and when that meal ends.
     var mealStart: CFTimeInterval?
     var mealEnd: CFTimeInterval = 0
@@ -183,17 +185,15 @@ final class PetController {
             timer?.invalidate()
             timer = nil
             timerFPS = 0
-        } else {
-            lastTick = CACurrentMediaTime()
             worldTimer?.invalidate()
             freezeWatch?.pause()
+        } else {
+            lastTick = CACurrentMediaTime()
             setRate(30)
+            watchWorld()
         }
     }
-            watchWorld()
 
-    private func setRate(_ fps: Int) {
-        // Which displays are busy changes as the pet moves, so the overlays are told every time.
     /// Looks around twice a second, starting now.
     private func watchWorld() {
         worldTimer?.invalidate()
@@ -201,6 +201,8 @@ final class PetController {
         lookAround()
     }
 
+    private func setRate(_ fps: Int) {
+        // Which displays are busy changes as the pet moves, so the overlays are told every time.
         overlays.setFPS(fps, everywhere: ball != nil || debug.enabled || body.mode == .held)
         guard fps != timerFPS else { return }
         timerFPS = fps
@@ -317,7 +319,6 @@ final class PetController {
             sounds.play(.drink)
             saidRefreshed = false
         }
-        if b == .bath { sounds.play(.bath) }
         if b == .sit && brain.catchingBreath {
             Effects.floatDoodle("sweat-drops", fallback: "💦", on: backend.node, height: backend.size.height * 0.9)
         }
@@ -403,6 +404,7 @@ final class PetController {
         // The pose first, then where it's drawn: the copy on a neighbouring display is made from the sprite as it
         // is now, so a change of animation shows on both displays in the same frame.
         updateAnimation()
+        followBath()
         // Cling sprites are drawn for their side already, so they are never mirrored.
         backend.setFacing(right: body.mode == .clinging ? true : body.facingRight,
                           animated: body.mode == .grounded || body.mode == .roaming, dt: dt)

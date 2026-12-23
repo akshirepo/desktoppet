@@ -621,7 +621,7 @@
     },
     "bath": {
       "folder": "bath",
-      "fps": 21.429,
+      "fps": 24,
       "loop": true,
       "anchor": [
         0.5,
@@ -629,10 +629,127 @@
       ],
       "crop": [
         94,
-        38,
-        238,
-        260
-      ]
+        36,
+        232,
+        262
+      ],
+      "life": {
+        "rest": [
+          0,
+          0.8
+        ],
+        "pace": [
+          0.92,
+          1.12
+        ],
+        "acts": {
+          "blink": {
+            "folder": "acts/bath/blink",
+            "fps": 24,
+            "every": [
+              2,
+              6
+            ],
+            "crop": [
+              94,
+              38,
+              232,
+              260
+            ]
+          },
+          "bliss": {
+            "folder": "acts/bath/bliss",
+            "fps": 24,
+            "every": [
+              7,
+              17
+            ],
+            "crop": [
+              94,
+              36,
+              232,
+              262
+            ]
+          },
+          "bubble": {
+            "folder": "acts/bath/bubble",
+            "fps": 24,
+            "every": [
+              9,
+              20
+            ],
+            "crop": [
+              94,
+              36,
+              232,
+              262
+            ]
+          },
+          "duck": {
+            "folder": "acts/bath/duck",
+            "fps": 24,
+            "every": [
+              8,
+              18
+            ],
+            "crop": [
+              94,
+              34,
+              232,
+              264
+            ]
+          },
+          "scrub": {
+            "folder": "acts/bath/scrub",
+            "fps": 24,
+            "every": [
+              4,
+              10
+            ],
+            "crop": [
+              94,
+              38,
+              232,
+              260
+            ]
+          },
+          "splash": {
+            "folder": "acts/bath/splash",
+            "fps": 24,
+            "every": [
+              7,
+              16
+            ],
+            "crop": [
+              94,
+              36,
+              238,
+              262
+            ]
+          }
+        }
+      },
+      "puffs": {
+        "from": [
+          [
+            118,
+            202
+          ],
+          [
+            298,
+            200
+          ]
+        ],
+        "pictures": [
+          "puffs/bubble-1.png",
+          "puffs/bubble-2.png",
+          "puffs/bubble-3.png"
+        ],
+        "every": [
+          1.6,
+          4.2
+        ]
+      }
     },
     "fetch": {
       "folder": "fetch",
@@ -2636,7 +2753,7 @@
     },
     "enter:bath": {
       "folder": "bridges/enter-bath",
-      "fps": 27,
+      "fps": 24,
       "loop": false,
       "anchor": [
         0.5,
@@ -2644,14 +2761,15 @@
       ],
       "crop": [
         94,
-        28,
-        238,
-        270
-      ]
+        2,
+        252,
+        296
+      ],
+      "timed": true
     },
     "exit:bath": {
-      "folder": "bridges/enter-bath",
-      "fps": 30,
+      "folder": "bridges/exit-bath",
+      "fps": 24,
       "loop": false,
       "anchor": [
         0.5,
@@ -2659,11 +2777,12 @@
       ],
       "reversed": true,
       "crop": [
-        94,
-        28,
-        238,
-        270
-      ]
+        76,
+        6,
+        264,
+        292
+      ],
+      "timed": true
     },
     "enter:watch": {
       "folder": "bridges/enter-watch",
