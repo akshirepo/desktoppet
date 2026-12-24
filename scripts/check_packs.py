@@ -57,7 +57,8 @@ def speckle(path):
     lone = np.ones(ink.shape, bool)
     for near in (c[:-2, 1:-1], c[2:, 1:-1], c[1:-1, :-2], c[1:-1, 2:]):
         lone &= np.abs(middle - near).max(axis=2) > 40
-    return lone.sum() / max(500, ink.sum())
+    # With only an ear and a hoof out from behind the edge, outlines are most of the picture: that isn't a dissolve.
+    return lone.sum() / max(1000, ink.sum())
 
 
 def ends(name, states):
