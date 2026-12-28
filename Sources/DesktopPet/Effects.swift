@@ -43,6 +43,64 @@ enum Effects {
         puff.run(.sequence([.wait(forDuration: wait), float, .removeFromParent()]))
     }
 
+    /// Strong enough to show on a light desktop as well as a dark one.
+    private static let rockets: [NSColor] = [
+        .init(red: 0.98, green: 0.27, blue: 0.42, alpha: 1), .init(red: 1, green: 0.68, blue: 0.1, alpha: 1),
+        .init(red: 0.2, green: 0.56, blue: 0.98, alpha: 1), .init(red: 0.2, green: 0.74, blue: 0.42, alpha: 1),
+        .init(red: 0.64, green: 0.36, blue: 0.96, alpha: 1), .init(red: 1, green: 0.45, blue: 0.16, alpha: 1),
+    ]
+    /// One pixel of a firework.
+    private static let spark = CGSize(width: 4, height: 4)
+
+    /// A few seconds of fireworks above the pet, more of them on the side it has room on (`leaning` 1 is right).
+    static func fireworks(on node: SKNode, height: CGFloat, leaning side: CGFloat, count: Int = 8) {
+        var wait = 0.2
+        for i in 0..<count {
+            let color = rockets[i % rockets.count]
+            let up = CGPoint(x: side * 45 + .random(in: -95...95), y: height + .random(in: 45...125))
+            let rocket = SKSpriteNode(color: color, size: spark)
+            rocket.position = CGPoint(x: up.x * 0.55, y: height * 0.5)
+            rocket.zPosition = 30
+            rocket.alpha = 0
+            node.addChild(rocket)
+            let climb = SKAction.move(to: up, duration: 0.5)
+            climb.timingMode = .easeOut
+            rocket.run(.sequence([.wait(forDuration: wait), .fadeIn(withDuration: 0.05), climb,
+                                  .run { [weak node] in if let node { burst(color, at: up, on: node) } }, .removeFromParent()]))
+            wait += i == count - 3 ? 0.7 : .random(in: 0.3...0.6)        // the last two go up together after a pause
+        }
+    }
+
+    /// A flash and two rings of streaks that fly out, hang and fall, on whole pixels like the pet itself.
+    private static func burst(_ color: NSColor, at middle: CGPoint, on node: SKNode) {
+        let size = CGFloat.random(in: 38...54), turn = CGFloat.random(in: 0...1)
+        let other = rockets.randomElement() ?? color
+        for i in 0..<14 { streak(color, from: middle, angle: (CGFloat(i) + turn) / 14, reach: size, tail: 4, on: node) }
+        for i in 0..<8 { streak(other, from: middle, angle: (CGFloat(i) + turn / 2) / 8, reach: size * 0.5, tail: 2, on: node) }
+        let flash = SKSpriteNode(color: .white, size: CGSize(width: 12, height: 12))
+        flash.position = middle
+        flash.zPosition = 31
+        node.addChild(flash)
+        flash.run(.sequence([.group([.scale(to: 0.3, duration: 0.22), .fadeOut(withDuration: 0.22)]), .removeFromParent()]))
+    }
+
+    /// One ray of a burst (`angle` 0 to 1 is all the way round): a head, and a tail of smaller dots on the way it came.
+    private static func streak(_ color: NSColor, from middle: CGPoint, angle: CGFloat, reach: CGFloat, tail: Int, on node: SKNode) {
+        let far = reach * .random(in: 0.88...1.08), life = Double.random(in: 1.1...1.5), way = angle * 2 * .pi
+        for k in 0..<tail {
+            let late = CGFloat(k) * 0.05, dot = SKSpriteNode(color: color, size: k == 0 ? spark : CGSize(width: 2, height: 2))
+            dot.position = middle
+            dot.zPosition = 30
+            node.addChild(dot)
+            dot.run(.sequence([.customAction(withDuration: life) { dot, elapsed in
+                let t = max(0, min(1, elapsed / CGFloat(life)) - late), out = 1 - pow(1 - t, 3)
+                let x = middle.x + cos(way) * far * out, y = middle.y + sin(way) * far * out - 26 * t * t
+                dot.position = CGPoint(x: (x / 2).rounded() * 2, y: (y / 2).rounded() * 2)
+                dot.alpha = t < 0.6 ? 1 - CGFloat(k) * 0.18 : max(0, 1 - (t - 0.6) / 0.35)
+            }, .removeFromParent()]))
+        }
+    }
+
     /// Moves a caught ball, a child of the pet, to where the pet's drawn one appears. True once that one has taken over.
     static func hand(_ ball: SKNode, to pet: AnimationBackend, facingRight: Bool, dt: TimeInterval) -> Bool {
         guard let held = pet.ball?.held, !pet.drawsBall else {
