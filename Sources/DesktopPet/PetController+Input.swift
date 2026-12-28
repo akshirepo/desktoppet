@@ -71,6 +71,20 @@ extension PetController: SceneInputHandler {
         }
     }
 
+    /// How hard it's thrown. Over a window's edge or by the side of the screen you're most likely putting it there, if
+    /// a little fast, so it takes more of a swing.
+    private func throwing(at cursor: CGPoint) -> CGVector {
+        let v = hand.velocity(at: CACurrentMediaTime())
+        guard hypot(v.dx, v.dy) < body.config.flingAbove * 2 else { return v }
+        return clingSpot(cursor: cursor) == nil && edgePeekSpot() == nil ? v : .zero
+    }
+
+    /// The button went up where nobody could tell it, at the lock screen say. It doesn't stay in your hand for that.
+    func letGoIfYouHave(now: CFTimeInterval, cursor: CGPoint) {
+        guard dragging || holdsBall, NSEvent.pressedMouseButtons & 1 == 0, now - hand.lastMoved > 1 else { return }
+        mouseUp(at: cursor)
+    }
+
     func mouseUp(at global: CGPoint) {
         defer {
             pressPoint = nil
@@ -85,7 +99,7 @@ extension PetController: SceneInputHandler {
             return
         }
         if dragging {
-            body.release(hand: hand.velocity(at: CACurrentMediaTime()))
+            body.release(hand: throwing(at: global))
             if chaseMe {
                 brain.interrupt(with: .chaseMe, duration: .infinity)
                 beginBehavior(.chaseMe)

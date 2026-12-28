@@ -367,6 +367,7 @@ final class PetController {
         playback.advance(dt: dt, mode: body.mode)
 
         let cursor = NSEvent.mouseLocation
+        letGoIfYouHave(now: now, cursor: cursor)
         home.observe(body.position)
         executor.leash = now < stayUntil ? (center: stayX, radius: 300) : nil
         for event in mind.update(dt: dt, senses(at: now)) { perform(event) }

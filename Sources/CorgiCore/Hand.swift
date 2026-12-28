@@ -16,6 +16,8 @@ public struct HandSpeed {
         track.append((now, p))
     }
 
+    public var lastMoved: TimeInterval { track.last?.time ?? 0 }
+
     /// Nothing once it has stopped, even for a moment: then you're putting it down.
     public func velocity(at now: TimeInterval) -> CGVector {
         let recent = track.filter { now - $0.time <= Self.window }
