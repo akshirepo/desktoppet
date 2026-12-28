@@ -8,19 +8,19 @@ final class BatteryTests: XCTestCase {
     func testSaysSoOnceForEachStep() {
         var d = Drowsiness()
         XCTAssertNil(d.due(at: start))
-        d.see(battery(21))
+        d.see(battery(21), at: start)
         XCTAssertNil(d.due(at: start))
-        d.see(battery(20))
+        d.see(battery(20), at: start)
         XCTAssertEqual(d.due(at: start), .low)
         d.tell(.low, at: start)
-        d.see(battery(11))
+        d.see(battery(11), at: start)
         XCTAssertNil(d.due(at: start + 7200), "however long that takes")
-        d.see(battery(10))
+        d.see(battery(10), at: start)
         XCTAssertEqual(d.due(at: start + 7200), .last)
         d.tell(.last, at: start + 7200)
-        d.see(battery(2))
+        d.see(battery(2), at: start)
         XCTAssertNil(d.due(at: start + 9000))
-        d.see(battery(2, plugged: true))
+        d.see(battery(2, plugged: true), at: start + 9000)
         XCTAssertFalse(d.isSleepy)
         XCTAssertEqual(d.due(at: start + 9000), .back)
         d.tell(.back, at: start + 9000)
@@ -29,27 +29,54 @@ final class BatteryTests: XCTestCase {
 
     func testPluggingInWithoutHavingComplainedIsNoNews() {
         var d = Drowsiness()
-        d.see(battery(15))
-        d.see(battery(15, plugged: true))
+        d.see(battery(15), at: start)
+        d.see(battery(15, plugged: true), at: start)
         XCTAssertNil(d.due(at: start))
     }
 
     func testALoosePlugDoesntHaveItRepeatItself() {
         var d = Drowsiness()
-        d.see(battery(18))
+        d.see(battery(18), at: start)
         d.tell(.low, at: start)
         for i in 1...5 {
-            d.see(battery(18, plugged: true))
+            d.see(battery(18, plugged: true), at: start + Double(i) * 60)
             if d.due(at: start) == .back { d.tell(.back, at: start) }
-            d.see(battery(18))
+            d.see(battery(18), at: start + Double(i) * 60)
             XCTAssertNil(d.due(at: start + Double(i) * 60))
         }
         XCTAssertEqual(d.due(at: start + 3600), .low, "an hour later it's another time")
     }
 
+    /// You charged it with the lid shut, or in a call: it never got to say so, and the next time is a new time.
+    func testAChargeItCouldNotMentionStillCounts() {
+        var d = Drowsiness()
+        d.see(battery(10), at: start)
+        d.tell(.last, at: start)
+        d.see(battery(60, plugged: true), at: start + 3600)
+        XCTAssertEqual(d.due(at: start + 3600), .back)
+        d.see(battery(90), at: start + 7200)
+        XCTAssertNil(d.due(at: start + 7200))
+        d.see(battery(20), at: start + 30000)
+        XCTAssertEqual(d.due(at: start + 30000), .low)
+        d.tell(.low, at: start + 30000)
+        d.see(battery(10), at: start + 32000)
+        XCTAssertEqual(d.due(at: start + 32000), .last)
+    }
+
+    func testBackOnItsFeetIsOldNewsAfterALongCall() {
+        var d = Drowsiness()
+        d.see(battery(9), at: start)
+        d.tell(.last, at: start)
+        for t in stride(from: 60.0, through: 3600, by: 60) { d.see(battery(40, plugged: true), at: start + t) }
+        XCTAssertNil(d.due(at: start + 3600))
+        d.see(battery(80), at: start + 3700)
+        d.see(battery(80, plugged: true), at: start + 3710)
+        XCTAssertNil(d.due(at: start + 3710))
+    }
+
     func testStartingOutNearlyEmptyItSaysOnlyThat() {
         var d = Drowsiness()
-        d.see(battery(6))
+        d.see(battery(6), at: start)
         XCTAssertEqual(d.due(at: start), .last)
         d.tell(.last, at: start)
         XCTAssertNil(d.due(at: start))
@@ -57,7 +84,7 @@ final class BatteryTests: XCTestCase {
 
     func testAMacWithoutABatteryNeverTires() {
         var d = Drowsiness()
-        d.see(nil)
+        d.see(nil, at: start)
         XCTAssertFalse(d.isSleepy)
         XCTAssertNil(d.due(at: start))
     }
@@ -135,7 +162,7 @@ final class BatteryTests: XCTestCase {
         XCTAssertTrue(m.drowsiness.isSleepy, "it feels it all the same")
     }
 
-    /// Hours of a low battery: no running about, and more asleep than awake.
+    /// An hour of a low battery: no running about, and a good part of it asleep.
     func testASleepyPetTakesItEasy() {
         let m = mind()
         senses.battery = battery(18)
@@ -146,5 +173,6 @@ final class BatteryTests: XCTestCase {
             if m.brain.current.countsAsSleep { asleep += 30 }
         }
         XCTAssertGreaterThan(asleep, 1200)
+        XCTAssertLessThan(asleep, 2900, "it's up now and then, with its book or to ask for something")
     }
 }

@@ -196,8 +196,11 @@ public final class PetMind {
         case busy
     }
 
-    /// You asked for a trick. It gets up from its book for it and goes back to that afterwards.
-    public func asked(for trick: Trick, _ s: Senses, luck: Double = .random(in: 0..<1)) -> TrickAnswer {
+    /// You asked for a trick. It gets up from its book for it and goes back to that afterwards. Picked in the menu
+    /// (`plainly`) you mean it, in a call as well.
+    public func asked(for trick: Trick, _ s: Senses, plainly: Bool = false, luck: Double = .random(in: 0..<1)) -> TrickAnswer {
+        var s = s
+        if plainly { (s.inCall, s.fullScreen, s.talking) = (false, false, false) }
         guard isAtEase(s), s.mode == .grounded, brain.current != .trick else { return .busy }
         gotAttention()
         guard needs.level >= trick.level else { return .tooYoung(level: trick.level) }
@@ -271,7 +274,7 @@ public final class PetMind {
         let now = clock.now
         needs.isAway = s.hiding
         needs.tick()
-        drowsiness.see(s.battery)
+        drowsiness.see(s.battery, at: now)
         noticeYou(s, now)
         updateVisit(s, now)
         var events = updateRest(dt: dt, s)

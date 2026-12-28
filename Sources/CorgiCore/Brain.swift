@@ -58,6 +58,9 @@ public struct BrainConfig {
         .watchTV: 240...600,
     ]
     public var wakeEnergy = 95.0
+    /// On a low battery sleep doesn't help much: it only naps, with this much energy, and for a few minutes.
+    public var napEnergy = 60.0
+    public var naps: ClosedRange<Double> = 150...480
     /// Seconds of reading before the one-time doze roll, and the chance it dozes off.
     public var readDozeAfter = 15.0
     public var calmReadDozeAfter = 120.0
@@ -122,10 +125,15 @@ public final class Brain {
     private var unfinished: (hobby: Behavior, left: TimeInterval)?
     /// True while it sits down to catch its breath after running around.
     public private(set) var catchingBreath = false
+    private var hasJustSlept = false
 
     public init(config: BrainConfig = .init(), rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
         self.config = config
         self.rng = rng
+    }
+
+    private func random(in range: ClosedRange<Double>) -> Double {
+        range.lowerBound + random() * (range.upperBound - range.lowerBound)
     }
 
     private func random() -> Double {
@@ -177,7 +185,7 @@ public final class Brain {
         if ctx.sleepy {
             for b in [Behavior.zoomies, .chaseCursor, .hopToWindow, .wave, .turnAround, .playBall, .ballChase] { w[b] = 0 }
             w[.walk]! *= 0.4
-            w[.sleep]! += 5
+            if !hasJustSlept { w[.sleep]! += 5 }
         }
         if !ctx.canHop { w[.hopToWindow] = 0 }
         if ctx.hush { for b in w.keys where !Self.quiet.contains(b) { w[b] = 0 } }
@@ -218,7 +226,7 @@ public final class Brain {
             interrupt(with: back.hobby, duration: max(back.left, config.shortestReturn))
             return current
         }
-        if current == .sleep && ctx.needs.energy < config.wakeEnergy {
+        if current == .sleep && ctx.needs.energy < (ctx.sleepy ? config.napEnergy : config.wakeEnergy) {
             remaining = 10
             return nil
         }
@@ -227,6 +235,7 @@ public final class Brain {
             // Catching its breath and digesting take moments, whatever you're doing.
             let brief = next == .sit
             let picked = start(next, engaged: engaged || brief)
+            if ctx.sleepy, picked == .sleep { remaining = random(in: config.naps) }
             catchingBreath = breather
             return picked
         }
@@ -240,7 +249,8 @@ public final class Brain {
         let n = ctx.needs
         if b.exertion == .hard { return .sit }
         if b == .eat || b == .drink { return .sit }
-        if b == .yawn { return n.energy < 40 || ctx.sleepy ? .sleep : nil }
+        // Up from a nap on a low battery it does something quiet first.
+        if b == .yawn { return n.energy < 40 || (ctx.sleepy && !hasJustSlept) ? .sleep : nil }
         if b == .sleep { return .yawn }
         if n.energy < config.bedtimeEnergy && !b.countsAsSleep { return .yawn }
         if ctx.sleepy, !b.countsAsSleep, random() < config.sleepyYawns { return .yawn }
@@ -251,13 +261,14 @@ public final class Brain {
     }
 
     private func start(_ next: Behavior, engaged: Bool) -> Behavior {
+        hasJustSlept = current == .sleep
         current = next
         unfinished = nil
         catchingBreath = false
         readElapsed = 0
         readRolled = false
         let range = (engaged ? nil : config.calmDurations[next]) ?? config.durations[next] ?? 3...8
-        remaining = range.lowerBound + random() * (range.upperBound - range.lowerBound)
+        remaining = random(in: range)
         return next
     }
 
@@ -269,6 +280,7 @@ public final class Brain {
         } else if !Behavior.interludes.contains(current) {
             unfinished = nil
         }
+        hasJustSlept = false
         current = behavior
         catchingBreath = false
         remaining = duration
