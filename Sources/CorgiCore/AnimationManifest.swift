@@ -12,12 +12,15 @@ public enum AnimState: String, CaseIterable, Codable {
     /// Hiding behind a display's left or right edge and peeking back in: on the floor (head and front paws round
     /// the edge) and hanging on to the edge higher up. See `EdgePeek` for the art convention.
     case peekEdge, holdEdge
+    /// Being petted on its feet, for a pet whose `happy` is a sitting one.
+    case happyStanding
 
-    /// The loop a variant is drawn from (eatHalf -> eat); itself for everything else.
+    /// The pose a variant belongs to (eatHalf -> eat); itself for everything else.
     public var base: AnimState {
         switch self {
         case .eatHalf, .eatEmpty: return .eat
         case .drinkHalf, .drinkEmpty: return .drink
+        case .happyStanding: return .happy
         default: return self
         }
     }
@@ -132,6 +135,7 @@ public struct AnimationManifest: Codable, Equatable {
             if let state = AnimState(rawValue: key), let override = spec.posture { p[state] = override }
         }
         for s in AnimState.allCases where s.base != s { p[s] = p[s.base] }
+        p[.happyStanding] = states[AnimState.happyStanding.rawValue] == nil ? nil : .stand
         return p
     }
 

@@ -92,6 +92,19 @@ public struct TransitionGraph {
         return p == .stand ? .idle : .sit
     }
 
+    /// The version of a reaction that goes with how it's holding itself, so petting it on its feet doesn't sit it down
+    /// for a second and back. Nil when it's lying asleep: it lifts its head and gets up, which is an answer already.
+    public func reaction(_ s: AnimState, from shown: AnimState?) -> AnimState? {
+        guard let now = shown.flatMap(hub) else { return s }
+        let hasBoth = postures[.happyStanding] != nil
+        switch (s, now) {
+        case (.happy, .sleep), (.wiggle, .sleep): return nil
+        case (.happy, .idle) where hasBoth: return .happyStanding
+        case (.wiggle, .sit) where hasBoth: return .happy
+        default: return s
+        }
+    }
+
     private static let hubs: [AnimState] = [.idle, .sit, .sleep]
 
     /// Steps to show before `to` starts looping. Empty means switch straight away.

@@ -48,7 +48,8 @@ final class FrameSequenceBackend: AnimationBackend {
     private var motion = BodyMotion()
     /// How much taller it is than drawn, from the breath it's taking.
     private var breath: CGFloat = 0
-    private var lapTime: TimeInterval = 0
+    /// How long it has been in this pose or bridge.
+    private var shownFor: TimeInterval = 0
     /// It has taken the side it keeps for as long as it's in poses that say so.
     private var onItsSide = false
     private var rng = SystemRandomNumberGenerator()
@@ -288,7 +289,7 @@ final class FrameSequenceBackend: AnimationBackend {
         if turning != nil { turnAngle = facingRight ? 0 : .pi }
         self.pose = pose
         self.box = box
-        lapTime = 0
+        shownFor = 0
         pace = 1
         untilPuff = pose.flatMap(clip(for:))?.spec.puffs?.wait(using: &rng)
     }
@@ -323,7 +324,7 @@ final class FrameSequenceBackend: AnimationBackend {
             }
         }
         puff(dt)
-        lapTime += dt
+        shownFor += dt
         player.speed = pace * hurry
         player.advance(dt)
         breathe(dt)
@@ -369,11 +370,11 @@ final class FrameSequenceBackend: AnimationBackend {
         Effects.drift(sprite, on: node)
     }
 
-    /// The hooves are there a little way into the catch.
+    /// Its hooves, or its mouth, are there a little way into the catch.
     var drawsBall: Bool {
         if let pose { return pose == .holdBall || pose == .kick }
         guard let clip = bridges[Bridge.pair(.roam, .holdBall)], player.take?.art === clip else { return false }
-        return lapTime >= caught
+        return shownFor >= caught
     }
 
     // MARK: Watching TV
@@ -449,7 +450,7 @@ final class FrameSequenceBackend: AnimationBackend {
             turn = abs(x) < 0.06 ? (facingRight ? 0.06 : -0.06) : x
         }
         sprite.xScale = turn * motion.widen * (1 + breath * 0.4)
-        sprite.yScale = motion.stretch * lapping * (1 + breath)
+        sprite.yScale = motion.stretch * (1 + breath)
         sprite.zRotation = motion.angle
         // Turned around a point above the feet, the feet move.
         sprite.position = CGPoint(x: motion.pivot * sin(motion.angle),
@@ -472,14 +473,6 @@ final class FrameSequenceBackend: AnimationBackend {
         sprite.size = clip.size
         expectedSpriteSize = clip.size
         lastSetSize = "\(Int(clip.size.width))x\(Int(clip.size.height)) \(clip.folder.name)"
-    }
-
-    /// The head going down to the water and up again: the drinking frames only move the tongue and ripples.
-    private var lapping: CGFloat {
-        guard pose?.base == .drink else { return 1 }
-        let t = lapTime.truncatingRemainder(dividingBy: 0.38)
-        let down = t < 0.12 ? t / 0.12 : max(0, 1 - (t - 0.12) / 0.14)
-        return 1 - 0.05 * down
     }
 }
 #endif

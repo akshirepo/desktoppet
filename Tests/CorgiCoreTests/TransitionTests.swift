@@ -156,6 +156,43 @@ final class TransitionTests: XCTestCase {
         XCTAssertFalse(b.played.contains(.yawn))
     }
 
+    func testAReactionKeepsItOnItsFeetOrOnItsRump() {
+        var g = TransitionGraph()
+        XCTAssertEqual(g.reaction(.happy, from: .idle), .happy, "nothing else drawn")
+        XCTAssertEqual(g.reaction(.wiggle, from: .sit), .wiggle)
+        g.postures[.happyStanding] = .stand
+        XCTAssertEqual(g.reaction(.happy, from: .kick), .happyStanding)
+        XCTAssertEqual(g.reaction(.happy, from: .read), .happy)
+        XCTAssertEqual(g.reaction(.wiggle, from: .read), .happy)
+        XCTAssertEqual(g.reaction(.wiggle, from: .walk), .wiggle)
+        XCTAssertEqual(g.reaction(.happy, from: .clingSit), .happy)
+        XCTAssertEqual(g.reaction(.land, from: .fall), .land)
+        XCTAssertEqual(g.reaction(.happy, from: nil), .happy)
+    }
+
+    func testAPetThatIsWokenGetsUpInsteadOfJumpingToItsFeet() {
+        let b = TimelineBackend()
+        let p = AnimationPlayback(backend: b)
+        p.update(.sleep, mode: .grounded)
+        XCTAssertFalse(p.requestReaction(.wiggle, mode: .grounded))
+        XCTAssertFalse(p.requestReaction(.happy, mode: .grounded))
+        XCTAssertEqual(p.art(for: [.happy, .wiggle]), [])
+        p.update(.idle, mode: .grounded)
+        XCTAssertEqual(p.transitionTarget, .idle)
+        XCTAssertFalse(b.played.contains(.wiggle))
+    }
+
+    func testAfterBeingPettedOnItsFeetItsStillOnItsFeet() {
+        var g = TransitionGraph()
+        g.postures[.happyStanding] = .stand
+        let p = AnimationPlayback(backend: TimelineBackend(), graph: g)
+        p.update(.idle, mode: .grounded)
+        XCTAssertTrue(p.requestReaction(.happy, mode: .grounded))
+        XCTAssertEqual(p.reactionState, .happyStanding)
+        p.advance(dt: 60, mode: .grounded)
+        XCTAssertEqual(p.currentState, .idle)
+    }
+
     func testUnknownCycleBoundaryMovesOnRightAway() {
         let b = TimelineBackend()
         b.boundary = nil

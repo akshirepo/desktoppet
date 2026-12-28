@@ -69,8 +69,16 @@ final class AnimationManifestTests: XCTestCase {
         XCTAssertEqual(animState(for: .playBall, mode: .grounded, isMoving: false), .kick)
     }
 
+    func testBeingPettedStandingIsOnlyForPacksThatDrawIt() throws {
+        var m = try AnimationManifest.load(from: write(sample))
+        XCTAssertNil(m.postures[.happyStanding])
+        m.states["happyStanding"] = m.states["idle"]
+        XCTAssertEqual(m.postures[.happyStanding], .stand)
+        XCTAssertEqual(m.postures[.happy], .sit)
+    }
+
     func testNewStatesFallBackToIdleInOldPacks() throws {
-        XCTAssertEqual(AnimState.allCases.count, 40)
+        XCTAssertEqual(AnimState.allCases.count, 41)
         let m = try AnimationManifest.load(from: write(sample))
         for s in [AnimState.wave, .back, .read, .readSleep, .music, .watch, .yawn, .scared, .happy, .holdBall, .kick, .roam,
                   .clingSit, .clingHang, .clingPeek, .clingLeft, .clingRight, .letGo, .peekEdge, .holdEdge] {

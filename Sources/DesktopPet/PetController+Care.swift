@@ -144,7 +144,7 @@ extension PetController {
             || brain.current.countsAsSleep || brain.current == .yawn
             || CACurrentMediaTime() - lastClickPet < hover.repeatEvery
         let hovering = hitRect.contains(cursor) && !isOnTV(cursor)
-        if hovering && !blocked { backend.prepare([.state(.happy), .state(.wiggle)]) }
+        if hovering && !blocked { backend.prepare(playback.art(for: [.happy, .wiggle])) }
         let ticklish = hovering && !blockedForTickling && peek == nil
         if tickle.feel(cursor.x, touching: ticklish, at: CACurrentMediaTime()) {
             tickled()

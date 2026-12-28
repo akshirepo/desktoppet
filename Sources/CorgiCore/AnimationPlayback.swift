@@ -81,6 +81,11 @@ public final class AnimationPlayback {
         self.graph = graph
     }
 
+    /// The art of these reactions as it would do them now.
+    public func art(for reactions: [AnimState]) -> [Art] {
+        reactions.compactMap { graph.reaction($0, from: currentState) }.map(Art.state)
+    }
+
     @discardableResult
     public func requestReaction(_ state: AnimState, mode: BodyMode) -> Bool {
         reconcile(mode: mode)
@@ -88,6 +93,7 @@ public final class AnimationPlayback {
         case (.land, .grounded), (.happy, .grounded), (.wiggle, .grounded), (.letGo, .airborne): break
         default: return false
         }
+        guard let state = graph.reaction(state, from: currentState) else { return false }
         if reaction?.state == state { return true }
         // Hiding behind a screen edge it doesn't pop out for a wiggle; the caller still shows hearts.
         if mode != .airborne, let shown = transition?.target ?? currentState, TransitionGraph.edgeEntries[shown] != nil {
