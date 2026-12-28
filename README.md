@@ -26,6 +26,10 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
 ## Playing
 
 - **Pet it:** click it, or rest your cursor on it. Hearts float up.
+- **Tickle it:** rub the cursor quickly back and forth over it.
+- **Throw it:** let go of it while your hand is moving. It flies off, bounces off the sides of the screen and lands on its wool. Hold still before you let go and you just put it down.
+- **Play fetch:** pick **Play Ball**, grab the ball out of the air and throw it. The pet runs after it, brings it back and holds it out for another go. Leave it hanging there and it plays by itself.
+- **Change the channel:** click its TV. See [below](#whats-on-tv) for putting your own shows on.
 - **Pick it up:** drag it anywhere. Drop it next to a window and it holds on:
   - just above a window's top edge: sits on the edge with its legs dangling
   - just below the top edge: peeks over it, body hidden behind the window
@@ -68,6 +72,12 @@ Click the menu bar icon (its face, with its eyes closed while it sleeps) or righ
 - **Check for Updates:** asks GitHub now and tells you whether you have the newest version. The app also checks by itself, 20 seconds after launch and every 6 hours.
 - **Update Available:** shows up at the top (with a small arrow next to the menu bar icon) when GitHub has a newer version. **Update and Restart** downloads it, builds it and starts the new version, and the menu counts along while it does. The first time it downloads about 110 MB, later only what changed. If it doesn't work, the menu says why and you can try again; the version you have keeps running. It needs the Command Line Tools and an app in a folder you can write to, like `/Applications`. The folder you first built it in isn't needed any more.
 
+## What's on TV
+
+Put GIFs in `~/Library/Application Support/DesktopPet/TV/` and they're on its TV: one each time it sits down to watch, another every minute or two, and the next one when you click the TV. New files are picked up the next time it watches. PNGs work as well, moving or not. Any size will do, but the sheep's screen is only 64 by 45 dots (the corgi's 23 by 18), so simple pictures with big shapes look best. About a minute of pictures in all is kept.
+
+Without any you see what's always on, and a click gives you a moment of snow.
+
 ## Sign-in reminder
 
 Some workplaces sign you in for a few hours at a time and hand you an SSH certificate that ends with the session. The pet can come over and tell you before it does, half an hour ahead and again with ten minutes left. When it has run out it comes over with a scared face, and when you have signed in again with a happy one. In a call it only says the last one, from where it is. An hourglass shows next to the menu bar icon meanwhile, and the menu has the time left and a switch.
@@ -108,6 +118,8 @@ An act named `listen` is what it does while you talk. `"hold": [19, 73]` marks t
 
 `ball` is the ball it plays with: `"ball": {"picture": "ball.png", "held": [317, 165], "after": 0.29}`. The app throws that picture. `held` is where its paws close on it in `pair:roam>holdBall`, in `idle` canvas pixels, and `after` how many seconds into that bridge the drawn ball is there; until then the app's own moves to that spot. Leave both out for a pack that doesn't draw the catch, and `ball` out for a plain red ball.
 
+`screen`, on the `watch` state, is where the TV's screen is: `"screen": {"corners": [[258, 162], [386, 154], [386, 244], [258, 238]], "on": 16}`. The corners are canvas pixels, clockwise from the top left, and `on` is the frame of `enter:watch` in which the picture comes on. Leave it out for a pack without a TV.
+
 Edge peeking uses the states `peekEdge` (on the floor) and `holdEdge` (hanging on higher up) with the bridges `enter:peekEdge`, `exit:peekEdge`, `enter:holdEdge` and `exit:holdEdge`. Draw them facing right, peeking in from the **left** screen edge, with the same canvas size and anchor as `idle`. `enter:peekEdge` starts on the idle frame and ends on the first `peekEdge` frame; `enter:holdEdge` starts on the first `scared` frame (the pose it has while you carry it) and ends on the first `holdEdge` frame. The exits can be the entries reversed, but a pet that walks behind the edge should walk out facing the other way, so the sheep has its own. A pack without these states just lands normally when dropped by an edge.
 
 The built-in frames have in-between frames added so they play at about 24 fps. A spec can carry `"crop": [x, y, w, h]` (canvas pixels from the top-left): the box the art stays inside, which is all the app keeps in memory. Leave it out and the whole canvas is used.
@@ -124,12 +136,12 @@ swift test           # tests for the core logic (needs Xcode for XCTest on macOS
 
 `WorkdayTests` lives through nine-hour workdays with `PetMind` and prints how they went: how often it came over, how long it stuck with things, how long before it first asked. Run it after changing how often it does anything (`swift test --filter WorkdayTests`).
 
-With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` also runs the app-side tests, which draw the pet off-screen. `FILM=/tmp/film swift test --filter FilmTests` films it moving, without a window: a folder of PNGs per scene (`SCENES=walk,sleep` for just those).
+With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` also runs the app-side tests, which draw the pet off-screen. `FILM=/tmp/film swift test --filter FilmTests` films it moving, without a window: a folder of PNGs per scene (`SCENES=walk,sleep` for just those, `SHOWS=` a folder of GIFs for the TV).
 
 Debugging aids:
 
 - **Debug Overlay:** open the menu with Option held to get it.
-- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), `ending`, `ended` and `back` (the visits about a sign-in), `focus` (the timer is up), `talk` (you dictate for eight seconds), `music` (yours is on for 25) or `newyear`. Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
+- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), `ending`, `ended` and `back` (the visits about a sign-in), `focus` (the timer is up), `tv`, `fling`, `fetch`, `tickle`, `talk` (you dictate for eight seconds), `music` (yours is on for 25) or `newyear`. Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
 - **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks (with what the system took long to answer, when that was it) and update checks.
 - **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds. `scripts/update.sh APP FOLDER` is the update itself. It works in `~/Library/Caches/DesktopPet/Source` and writes to `~/Library/Logs/DesktopPet/update.log`.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
