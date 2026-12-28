@@ -20,7 +20,8 @@ from PIL import Image
 # A bit over a third of what the app keeps decoded at once (`FrameBudget`).
 MEMORY_LIMIT_MB = 24
 # A pose's hub: what enter: starts from and exit: ends in. The rest go through sit.
-STANDING = {"idle", "walk", "run", "kick", "thirsty", "back", "wiggle", "fetch", "bath", "roam"}
+STANDING = {"idle", "walk", "run", "kick", "thirsty", "back", "wiggle", "fetch", "bath", "roam",
+            "ready", "nuzzle", "pass", "trickSpin", "trickRoll", "trickFlip"}
 HUBS = {"stand": "idle", "sit": "sit", "sleep": "sleep"}
 EDGES = {"peekEdge": "idle", "holdEdge": "scared"}
 # A transition may meet a loop with a step this much bigger than the biggest one inside it before it's a jump
