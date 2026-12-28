@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         controller = PetController(needs: needs, backend: makeBackend())
         controller.applyProfile(profile)
         controller.mind.launched(after: awaySeconds)
+        if let focus = profile.focus { _ = controller.mind.startFocus(focus, settles: false) }
         controller.start()
         if profile.launchAtLogin {
             LoginItem.apply(true)
@@ -74,7 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         checkSignIn()
-        signInTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.checkSignIn() }
+        signInTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            self?.checkSignIn()
+            self?.keepFocus()
+        }
 
         save()
         saveTimer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(saveTimerFired),
@@ -156,6 +160,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showBadges()
     }
 
+    /// The focus timer is saved while it runs, so a restart (an update, the other pet) doesn't lose it.
+    private func keepFocus() {
+        guard profile.focus != controller.mind.focus else { return }
+        profile.focus = controller.mind.focus
+        saveProfile()
+        showBadges()
+    }
+
+    /// Minutes left on the focus timer, while it's running.
+    private var focusLeft: Int? {
+        guard controller.mind.isFocusing else { return nil }
+        return controller.mind.focus?.minutesLeft(at: Date())
+    }
+
     /// Time left on the sign-in, for the menu. Nil when none is set up.
     private var signInStatus: String? {
         guard let name = controller.signInName else { return nil }
@@ -166,8 +184,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Which face the menu bar shows. Nil before there is one.
     private var faceAsleep: Bool?
 
-    /// The menu bar icon: its face, eyes closed while it sleeps, and little marks next to that: an arrow while an update is waiting, an hourglass while a sign-in is
-    /// about to end.
+    /// The menu bar icon: its face, eyes closed while it sleeps, and little marks next to that: the minutes left on the
+    /// focus timer, an arrow while an update is waiting, an hourglass while a sign-in is about to end.
     private func showBadges() {
         guard let button = statusItem?.button else { return }
         let asleep = controller.brain.current.countsAsSleep
@@ -182,10 +200,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // The menu may be open: its line counts along.
             statusItem.menu?.item(withTag: PetMenu.updatingTag)?.title = PetMenu.updating(progress)
         }
-        let marks = [(updater.update != nil, arrow.0, arrow.1),
+        let left = focusLeft ?? 0
+        let marks = [(left > 0, "\(left)m", "\(left) minutes of focus left"),
+                     (updater.update != nil, arrow.0, arrow.1),
                      (ending == .soon || ending == .last, "⏳", "\(controller.signInName ?? "sign-in") is about to run out")].filter(\.0)
         let base = button.image == nil ? (profile.character == .sheep ? "🐑" : "🐶") : ""
-        button.title = base + marks.map(\.1).joined()
+        button.title = base + marks.map(\.1).joined(separator: " ")
         button.imagePosition = .imageLeading
         button.toolTip = marks.isEmpty ? nil : "DesktopPet: " + marks.map(\.2).joined(separator: ", ")
     }
@@ -339,6 +359,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             },
             chaseMeOn: controller.chaseMe,
             bath: { [weak self] in self?.controller.bath() },
+            focusLeft: focusLeft,
+            startFocus: { [weak self] minutes in
+                self?.controller.startFocus(minutes: minutes)
+                self?.keepFocus()
+            },
+            stopFocus: { [weak self] in
+                self?.controller.mind.stopFocus()
+                self?.keepFocus()
+            },
             nap: { [weak self] in self?.controller.nap() },
             stats: { [weak self] in DispatchQueue.main.async { self?.showStats() } },
             toggleDebug: { [weak self] in self?.controller.debug.enabled.toggle() },

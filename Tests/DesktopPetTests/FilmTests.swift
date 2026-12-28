@@ -84,6 +84,21 @@ final class FilmTests: XCTestCase {
             ("edge", { set in
                 for spot in [AnimState.peekEdge, .holdEdge] { set.hide(spot, 20) }
             }),
+            ("listen", { set in
+                for state in [AnimState.idle, .sit, .read, .music, .watch] {
+                    if state != .idle { set.pose(.sit, 0.5) }
+                    set.pose(state, 3)
+                    set.backend.listen(true)
+                    set.pose(state, 6)
+                    set.backend.listen(false)
+                    set.pose(state, 3)
+                }
+            }),
+            ("newyear", { set in
+                set.pose(.idle, 0.3)
+                Effects.fireworks(on: set.backend.node, height: set.backend.size.height, leaning: 1)
+                set.pose(.wave, 7)
+            }),
             ("fly", { set in
                 set.body.startRoaming()
                 set.fly(to: CGPoint(x: 560, y: 170), 3)

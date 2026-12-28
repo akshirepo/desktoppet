@@ -66,7 +66,8 @@ final class PetController {
     let home = HomeTracker(clock: SystemClock())
     let hover = HoverPet()
     private var glance = Glance()
-    private let calls = CallDetector()
+    let ears = SoundWatch()
+    private var isListening = false
     private var fullScreen = false
     var lastClickPet: CFTimeInterval = 0
     /// What to call the sign-in it keeps an eye on. Nil when none is set up.
@@ -149,7 +150,7 @@ final class PetController {
         ) { [weak self] _ in
             self?.lookout.desktops { self?.spaceChanged(to: $0) }
         }
-        calls.start()
+        ears.start()
         setRate(30)
         let distributed = DistributedNotificationCenter.default()
         distributed.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
@@ -242,7 +243,7 @@ final class PetController {
             fell()
         }
         clampBody()
-        sounds.muted = calls.inCall
+        sounds.muted = ears.hearing.voice != .quiet
         fullScreen = isFullScreen(frontWindow: world.windows.first?.frame, screenFrames: NSScreen.screens.map(\.frame))
     }
 
@@ -409,6 +410,10 @@ final class PetController {
         backend.setFacing(right: body.mode == .clinging ? true : body.facingRight,
                           animated: body.mode == .grounded || body.mode == .roaming, dt: dt)
         backend.setShadow(drop: shadowDrop)
+        if isListening != ears.isTalking {
+            isListening = ears.isTalking
+            backend.listen(isListening)
+        }
         if let toward = glance.watch(cursor, eyes: eyes, facingRight: body.facingRight, dt: dt) { backend.notice(toward) }
         // On its way out of a loop the legs keep their pace, so it leaves on the footfall it was going to.
         if playback.transitionTarget == nil { backend.pace = pace }
@@ -450,7 +455,9 @@ final class PetController {
         var s = PetMind.Senses()
         s.idleSeconds = lookout.latest.idleSeconds
         s.fullScreen = fullScreen
-        s.inCall = calls.inCall
+        s.inCall = ears.inCall
+        s.talking = ears.isTalking
+        s.musicOn = ears.hearing.musicOn
         s.mode = body.mode
         s.hiding = peek != nil
         s.inHand = dragging || pressPoint != nil

@@ -80,8 +80,12 @@ public struct BrainContext {
     public var secondsSinceInteraction: TimeInterval
     /// Just put down somewhere by the user: stay around there instead of heading home.
     public var stayPut: Bool
-    /// You're in a call or a full screen app: it keeps to something quiet where it is.
+    /// You're in a call, a full screen app or a focus session: it keeps to something quiet where it is.
     public var hush: Bool
+    /// You have music on.
+    public var musicOn = false
+    /// The focus timer is running: it reads along, and leaves the TV off.
+    public var working = false
 
     public init(needs: NeedsState, lowThreshold: Double, canHop: Bool,
                 atHome: Bool = false, secondsAwayFromHome: TimeInterval = 0, bored: Bool = false,
@@ -155,6 +159,11 @@ public final class Brain {
             for b in [Behavior.zoomies, .chaseCursor, .hopToWindow, .music, .wave, .turnAround, .playBall, .ballChase] {
                 w[b] = 0
             }
+        }
+        if ctx.musicOn { w[.music]! *= 3 }
+        if ctx.working {
+            w[.read]! *= 3
+            w[.watchTV] = 0
         }
         if !ctx.canHop { w[.hopToWindow] = 0 }
         if ctx.hush { for b in w.keys where !Self.quiet.contains(b) { w[b] = 0 } }

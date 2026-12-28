@@ -380,7 +380,7 @@ final class PetMindTests: XCTestCase {
         let m = signedIn(for: 25)
         senses.inCall = true
         XCTAssertEqual(run(m, 14 * 60), [])
-        XCTAssertEqual(run(m, 2 * 60), Array(repeating: .signIn(.last), count: 3))
+        XCTAssertEqual(run(m, 2 * 60), Array(repeating: .tell(.signIn(.last)), count: 3))
         XCTAssertEqual(run(m, 5 * 60), [])
     }
 
@@ -415,7 +415,7 @@ final class PetMindTests: XCTestCase {
     func testAwayFromTheComputerItTellsYouWhenYoureBack() {
         let m = signedIn(for: 25)
         senses.idleSeconds = 300
-        XCTAssertFalse(run(m, 40 * 60).contains { $0 == .begin(.askCare) || $0 == .signIn(.over) })
+        XCTAssertFalse(run(m, 40 * 60).contains { $0 == .begin(.askCare) || $0 == .tell(.signIn(.over)) })
         senses.idleSeconds = 0
         senses.mode = .grounded
         XCTAssertTrue(run(m, 60).contains(.begin(.askCare)))
@@ -427,6 +427,205 @@ final class PetMindTests: XCTestCase {
         senses.chasingYou = true
         senses.mode = .roaming
         m.brain.interrupt(with: .chaseMe, duration: .infinity)
-        XCTAssertEqual(run(m, 30), Array(repeating: .signIn(.soon), count: 3))
+        XCTAssertEqual(run(m, 30), Array(repeating: .tell(.signIn(.soon)), count: 3))
+    }
+
+    // MARK: While you're talking
+
+    func testItStandsStillForAsLongAsYouTalk() {
+        let m = mind()
+        m.brain.interrupt(with: .read, duration: 3)
+        senses.talking = true
+        for _ in 0..<80 {
+            clock.advance(0.5)
+            XCTAssertEqual(m.update(dt: 0.5, senses), [])
+        }
+        XCTAssertEqual(m.brain.current, .read)
+        senses.talking = false
+        run(m, 4)
+        XCTAssertLessThan(m.brain.remaining, 500)
+    }
+
+    /// Dictating a message used to send it away in the middle of asking for its dinner.
+    func testDictatingDoesntCallOffAVisit() {
+        let m = mind { $0.hunger = 10 }
+        run(m, 3)
+        XCTAssertEqual(m.askingFor, .hunger)
+        senses.talking = true
+        run(m, 30)
+        XCTAssertEqual(m.askingFor, .hunger)
+        senses.talking = false
+        run(m, 6)
+        XCTAssertNil(m.askingFor)
+    }
+
+    func testItDoesntInterruptYou() {
+        let m = mind { $0.hunger = 10 }
+        m.signIn.see(expires: clock.now + 25 * 60, at: clock.now)
+        senses.talking = true
+        XCTAssertEqual(run(m, 40), [])
+        senses.talking = false
+        XCTAssertTrue(run(m, 5).contains(.begin(.askCare)))
+    }
+
+    // MARK: Music
+
+    /// Every change of activity, with what it said.
+    private func doings(_ m: PetMind, _ seconds: Double) -> [PetMind.Event] {
+        var out: [PetMind.Event] = []
+        for _ in 0..<Int(seconds * 2) {
+            clock.advance(0.5)
+            for e in m.update(dt: 0.5, senses) {
+                if case .begin(let b) = e { _ = m.began(b) }
+                out.append(e)
+            }
+        }
+        return out
+    }
+
+    func testItPutsItsHeadphonesOnWhenYouDo() {
+        let m = mind()
+        m.brain.interrupt(with: .read, duration: 300)
+        clock.advance(150)               // you're busy, it's settled in
+        senses.musicOn = true
+        XCTAssertEqual(doings(m, 1), [.begin(.music), .say(mood: "music")])
+        XCTAssertEqual(doings(m, 120), [])
+        senses.musicOn = false
+        XCTAssertEqual(doings(m, 1), [.begin(.sit)])
+        // Straight on again: the headphones too, but it has said so already.
+        senses.musicOn = true
+        XCTAssertEqual(doings(m, 1), [.begin(.music)])
+    }
+
+    func testMusicDoesntGetInTheWay() {
+        for blocked in [\PetMind.Senses.inCall, \.talking, \.inHand, \.chasingYou, \.hiding] {
+            let m = mind()
+            senses = PetMind.Senses()
+            senses.musicOn = true
+            senses[keyPath: blocked] = true
+            m.brain.interrupt(with: .read, duration: 300)
+            XCTAssertEqual(doings(m, 5), [])
+            senses[keyPath: blocked] = false
+            XCTAssertTrue(doings(m, 5).contains(.begin(.music)))
+        }
+        let asleep = mind()
+        senses = PetMind.Senses()
+        senses.musicOn = true
+        asleep.brain.interrupt(with: .sleep, duration: 300)
+        _ = asleep.began(.sleep)
+        XCTAssertEqual(doings(asleep, 60), [])
+    }
+
+    func testAnAfternoonOfMusicIsNotAnAfternoonOfHeadphones() {
+        let m = mind()
+        senses.musicOn = true
+        var listening = 0.0
+        for _ in 0..<(3 * 3600) {
+            clock.advance(1)
+            for case .begin(let b) in m.update(dt: 1, senses) { _ = m.began(b) }
+            if m.brain.current == .music { listening += 1 }
+            if Int(clock.now.timeIntervalSince1970) % 600 == 0 { m.needs.feed(); m.needs.drink(); m.needs.bath() }
+        }
+        XCTAssertGreaterThan(listening / (3 * 3600), 0.25)
+        XCTAssertLessThan(listening / (3 * 3600), 0.85)
+    }
+
+    // MARK: The focus timer
+
+    func testItReadsAlongAndTellsYouWhenTimeIsUp() {
+        let m = mind { $0.hunger = 10; $0.celebratedLevel = 0 }
+        XCTAssertEqual(m.startFocus(Focus(minutes: 25, from: clock.now), settles: true), [.begin(.read)])
+        XCTAssertTrue(m.isFocusing)
+        var did: Set<Behavior> = [.read]
+        for _ in 0..<(25 * 60 - 5) {
+            clock.advance(1)
+            for e in m.update(dt: 1, senses) {
+                guard case .begin(let b) = e else { return XCTFail("\(e) while you're working") }
+                _ = m.began(b)
+                did.insert(b)
+            }
+        }
+        XCTAssertTrue(did.isSubset(of: [.read, .readSleep, .idle, .sit, .music, .sleep, .yawn]), "\(did)")
+        senses.mode = .grounded
+        XCTAssertTrue(run(m, 10).contains(.begin(.askCare)))
+        XCTAssertEqual(m.errand, .focusDone(minutes: 25))
+        XCTAssertEqual(m.face, .happy)
+        XCTAssertNil(m.focus)
+        run(m, 20)
+        XCTAssertNil(m.errand)
+    }
+
+    func testFocusEndingInACallWaitsAndInFullScreenItSaysSo() {
+        let m = mind()
+        _ = m.startFocus(Focus(minutes: 15, from: clock.now), settles: false)
+        senses.inCall = true
+        XCTAssertEqual(run(m, 20 * 60), [])
+        senses.inCall = false
+        XCTAssertTrue(run(m, 120).contains(.begin(.askCare)))
+        let full = mind()
+        senses = PetMind.Senses()
+        senses.fullScreen = true
+        _ = full.startFocus(Focus(minutes: 15, from: clock.now), settles: false)
+        XCTAssertEqual(run(full, 16 * 60).filter { $0 == .tell(.focusDone(minutes: 15)) }.count, 3)
+        XCTAssertNil(full.focus)
+    }
+
+    func testFocusYouWalkedAwayFromIsForgotten() {
+        let m = mind()
+        _ = m.startFocus(Focus(minutes: 15, from: clock.now), settles: false)
+        senses.idleSeconds = 600
+        run(m, 32 * 60)
+        XCTAssertNil(m.focus)
+        let stopped = mind()
+        _ = stopped.startFocus(Focus(minutes: 15, from: clock.now), settles: false)
+        stopped.stopFocus()
+        XCTAssertFalse(stopped.isFocusing)
+    }
+
+    func testFocusCountsDown() {
+        let focus = Focus(minutes: 25, from: clock.now)
+        XCTAssertEqual(focus.minutesLeft(at: clock.now), 25)
+        XCTAssertEqual(focus.minutesLeft(at: clock.now + 24 * 60 + 30), 1)
+        XCTAssertEqual(focus.minutesLeft(at: clock.now + 26 * 60), 0)
+    }
+
+    // MARK: New Year
+
+    private func clock(at text: String) { clock.now = ISO8601DateFormatter().date(from: text)! }
+
+    func testAtMidnightItWishesYouAHappyNewYearOnce() {
+        clock(at: "2026-12-31T23:59:30Z")
+        let m = mind()
+        XCTAssertEqual(run(m, 29), [])
+        XCTAssertEqual(run(m, 5), [.begin(.greet), .moment(.newYear(2027))])
+        XCTAssertFalse(run(m, 3600).contains { if case .moment = $0 { return true } else { return false } })
+    }
+
+    func testOrOnTheMorningOfTheFirstInPlaceOfItsUsualHello() {
+        clock(at: "2026-12-31T18:00:00Z")
+        let m = mind()
+        run(m, 1)
+        senses.idleSeconds = 3600
+        run(m, 5, dt: 1)
+        clock(at: "2027-01-01T09:00:00Z")
+        senses.idleSeconds = 0
+        senses.mode = .grounded
+        let hello = run(m, 60)
+        XCTAssertTrue(hello.contains(.moment(.newYear(2027))))
+        XCTAssertFalse(hello.contains(.moment(.welcome(mood: "morning"))))
+        clock(at: "2027-01-02T09:00:00Z")
+        XCTAssertFalse(run(m, 60).contains(.moment(.newYear(2027))))
+    }
+
+    func testPutAwayItSleepsOnAndWishesYouAHappyNewYearLater() {
+        clock(at: "2027-01-01T09:00:00Z")
+        let m = mind()
+        senses.hiding = true
+        m.brain.interrupt(with: .sleep, duration: 600)
+        _ = m.began(.sleep)
+        run(m, 30)
+        XCTAssertEqual(m.brain.current, .sleep)
+        senses.hiding = false
+        XCTAssertTrue(run(m, 10).contains(.moment(.newYear(2027))), "and wishes you well when it's out again")
     }
 }

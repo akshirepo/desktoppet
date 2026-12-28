@@ -58,6 +58,8 @@ public struct NeedsState: Codable, Equatable {
     /// The last level and the last round number of days together it has celebrated. Nil in saves from before.
     public var celebratedLevel: Int?
     public var celebratedDays: Int?
+    /// The last New Year it wished you.
+    public var celebratedYear: Int?
 
     public static func fresh(at date: Date) -> NeedsState {
         NeedsState(hunger: 70, happiness: 70, energy: 70, cleanliness: 70, thirst: 70,
@@ -78,7 +80,7 @@ public struct NeedsState: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hunger, happiness, energy, cleanliness, thirst, isAsleep, careXP, lastSaved, firstMet, celebratedLevel, celebratedDays
+        case hunger, happiness, energy, cleanliness, thirst, isAsleep, careXP, lastSaved, firstMet, celebratedLevel, celebratedDays, celebratedYear
     }
 
     /// Saves from before thirst existed load with thirst at 70.
@@ -95,6 +97,7 @@ public struct NeedsState: Codable, Equatable {
         firstMet = try c.decode(Date.self, forKey: .firstMet)
         celebratedLevel = try c.decodeIfPresent(Int.self, forKey: .celebratedLevel)
         celebratedDays = try c.decodeIfPresent(Int.self, forKey: .celebratedDays)
+        celebratedYear = try c.decodeIfPresent(Int.self, forKey: .celebratedYear)
     }
 
     public subscript(need: Need) -> Double {
@@ -239,6 +242,15 @@ public final class NeedsEngine {
         guard let last = state.celebratedDays, reached > last else { return nil }
         return reached
     }
+
+    /// The year that begins today, until it has been celebrated.
+    func yearToCelebrate(calendar: Calendar) -> Int? {
+        let today = calendar.dateComponents([.year, .month, .day], from: clock.now)
+        guard today.month == 1, today.day == 1, let year = today.year, year != state.celebratedYear else { return nil }
+        return year
+    }
+
+    func celebrated(year: Int) { state.celebratedYear = year }
 
     public func markSaved() {
         tick()

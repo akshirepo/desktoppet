@@ -24,6 +24,10 @@ struct PetMenuActions {
     var toggleChaseMe: () -> Void
     var chaseMeOn: Bool
     var bath: () -> Void
+    /// Minutes left on the focus timer. Nil when it isn't running.
+    var focusLeft: Int?
+    var startFocus: (Int) -> Void
+    var stopFocus: () -> Void
     var nap: () -> Void
     var stats: () -> Void
     var toggleDebug: () -> Void
@@ -82,6 +86,7 @@ enum PetMenu {
         menu.addItem(ClosureMenuItem("Bath", icon: "affection", handler: a.bath))
         menu.addItem(ClosureMenuItem("Nap", icon: "sleep", handler: a.nap))
         menu.addItem(.separator())
+        menu.addItem(focusItem(a))
         menu.addItem(ClosureMenuItem("Stats…", icon: "settings", handler: a.stats))
         menu.addItem(ClosureMenuItem("Rename…", handler: a.rename))
         let chars = NSMenuItem(title: "Character", action: nil, keyEquivalent: "")
@@ -131,6 +136,20 @@ enum PetMenu {
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.image = Doodles.menuIcon("quit")
         menu.addItem(quit)
+    }
+
+    private static func focusItem(_ a: PetMenuActions) -> NSMenuItem {
+        let item = NSMenuItem(title: a.focusLeft.map { "Focus Timer (\($0) min left)" } ?? "Focus Timer", action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "timer", accessibilityDescription: "Focus timer")
+        item.state = a.focusLeft == nil ? .off : .on
+        let menu = NSMenu()
+        for minutes in Focus.lengths { menu.addItem(ClosureMenuItem("\(minutes) Minutes") { a.startFocus(minutes) }) }
+        if a.focusLeft != nil {
+            menu.addItem(.separator())
+            menu.addItem(ClosureMenuItem("Stop", handler: a.stopFocus))
+        }
+        item.submenu = menu
+        return item
     }
 
     private static func addUpdateItem(_ title: String, symbol: String, to menu: NSMenu, handler: @escaping () -> Void) {

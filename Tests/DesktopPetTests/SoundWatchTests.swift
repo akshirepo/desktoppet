@@ -3,36 +3,28 @@ import CorgiCore
 import XCTest
 @testable import DesktopPet
 
-final class CallDetectorTests: XCTestCase {
-    let t0 = Date(timeIntervalSince1970: 0)
-
-    func testAMicrophoneInUseIsACall() {
-        let calls = CallDetector(log: { _ in })
-        XCTAssertFalse(calls.inCall)
-        calls.update(mic: true, now: t0)
-        XCTAssertTrue(calls.inCall)
-        calls.update(mic: true, now: t0.addingTimeInterval(3600))
-        XCTAssertTrue(calls.inCall)
-        calls.update(mic: false, now: t0.addingTimeInterval(3603))
-        XCTAssertFalse(calls.inCall)
-    }
-
-    func testAnAppThatNeverLetsGoOfTheMicrophoneIsNot() {
-        let calls = CallDetector(log: { _ in })
-        calls.update(mic: true, now: t0)
-        calls.update(mic: true, now: t0.addingTimeInterval(5 * 3600))
-        XCTAssertFalse(calls.inCall)
-        calls.update(mic: false, now: t0.addingTimeInterval(6 * 3600))
-        calls.update(mic: true, now: t0.addingTimeInterval(6 * 3600 + 3))
-        XCTAssertTrue(calls.inCall)
+final class SoundWatchTests: XCTestCase {
+    func testOnlyCallsAndMusicGoInTheLog() {
+        var log: [String] = []
+        let watch = SoundWatch(log: { log.append($0) }), t0 = Date(timeIntervalSince1970: 0)
+        for s in 0..<6 { watch.update(mic: true, at: t0.addingTimeInterval(Double(s))) }
+        XCTAssertTrue(watch.isTalking)
+        watch.update(mic: false, at: t0.addingTimeInterval(6))
+        XCTAssertEqual(log, [])
+        for s in 10..<80 { watch.update(mic: true, at: t0.addingTimeInterval(Double(s))) }
+        XCTAssertTrue(watch.inCall)
+        watch.update(mic: false, at: t0.addingTimeInterval(80))
+        XCTAssertEqual(log, ["in a call: keeping quiet", "the call is over"])
     }
 
     func testAskingCoreAudioIsQuick() {
-        _ = CallDetector.isMicrophoneInUse()       // the first time connects to the audio server
+        _ = SoundWatch.look()       // the first time connects to the audio server
         let start = Date()
-        let inUse = CallDetector.isMicrophoneInUse()
-        print("MEASURE microphone in use: \(inUse), asking took \(Int(Date().timeIntervalSince(start) * 1000)) ms")
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        var last = (mic: false, music: false)
+        for _ in 0..<10 { last = SoundWatch.look() }
+        let ms = Date().timeIntervalSince(start) * 100
+        print("MEASURE microphone in use: \(last.mic), music: \(last.music), asking took \(String(format: "%.2f", ms)) ms")
+        XCTAssertLessThan(ms, 200)
     }
 }
 #endif

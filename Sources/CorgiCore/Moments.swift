@@ -8,6 +8,7 @@ public enum Moment: Equatable {
     case glance
     case daysTogether(Int)
     case level(Int)
+    case newYear(Int)
 }
 
 public enum Moments {

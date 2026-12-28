@@ -114,6 +114,14 @@ extension PetController {
         }
     }
 
+    /// Menu: works alongside you for that long. On the floor with nothing to do it sits down with its book.
+    func startFocus(minutes: Int) {
+        mind.gotAttention()
+        let settles = body.mode == .grounded && peek == nil && !chaseMe && ball == nil
+        for event in mind.startFocus(Focus(minutes: minutes, from: Date()), settles: settles) { perform(event) }
+        if let line = speech?.line(for: "focusStart", pet: character)?.filled(["minutes": String(minutes)]) { say(line) }
+    }
+
     /// You answered: it gets what it asked for and says thanks.
     func give(_ need: Need) {
         fulfill(need)

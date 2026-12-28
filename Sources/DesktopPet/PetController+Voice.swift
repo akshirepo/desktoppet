@@ -17,8 +17,8 @@ extension PetController {
         case .hint(let need): ask(for: need, nextLine(askingFor: need))
         case .say(let mood): say(mood: mood)
         case .moment(let moment): celebrate(moment)
-        case .signIn(let stage):
-            if let line = signInLine(stage) { say(line) }
+        case .tell(let errand):
+            if let line = line(for: errand) { say(line) }
         }
     }
 
@@ -43,6 +43,10 @@ extension PetController {
             playback.requestReaction(.happy, mode: body.mode)
             say(SpeechLibrary.Line(text: Moments.text(level: level), bubble: .speech, icon: "sparkles"))
             hearts(3)
+        case .newYear(let year):
+            sounds.play(.happy)
+            if let line = speech?.line(for: "newYear", pet: character)?.filled(["year": String(year)]) { say(line, delay: 0.8) }
+            Effects.fireworks(on: backend.node, height: backend.size.height, leaning: tailRight ? -1 : 1)
         }
     }
 
@@ -58,20 +62,34 @@ extension PetController {
         case .need(let need):
             if first { visitLine = nextLine(askingFor: need) }
             ask(for: need, visitLine)
-        case .signIn(let stage):
+        case .signIn, .focusDone:
             if first {
-                visitLine = speech?.line(for: SignInReminder.mood(for: stage), pet: character)
-                if stage == .back { hearts(3) }
+                visitLine = speech?.line(for: mood(for: errand), pet: character)
+                if errand.face == .happy { hearts(3) }
             }
-            if let line = signInLine(stage, visitLine) { say(line) }
+            if let line = line(for: errand, visitLine) { say(line) }
         }
     }
 
-    /// The words for a sign-in that's ending, with its name and the time left filled in as they are now.
-    private func signInLine(_ stage: SignInReminder.Stage, _ line: SpeechLibrary.Line? = nil) -> SpeechLibrary.Line? {
-        guard let name = signInName, let expires = mind.signIn.expires else { return nil }
-        return (line ?? speech?.line(for: SignInReminder.mood(for: stage), pet: character))?
-            .filled(["name": name, "time": SignInReminder.words(for: expires.timeIntervalSinceNow)])
+    private func mood(for errand: PetMind.Errand) -> String {
+        switch errand {
+        case .need(let need): return SpeechLibrary.category(for: need, variant: sadVariant)
+        case .signIn(let stage): return SignInReminder.mood(for: stage)
+        case .focusDone: return "focusDone"
+        }
+    }
+
+    /// The words for something it has to tell you, with the name and the time left filled in as they are now.
+    private func line(for errand: PetMind.Errand, _ line: SpeechLibrary.Line? = nil) -> SpeechLibrary.Line? {
+        var values: [String: String] = [:]
+        switch errand {
+        case .need: break
+        case .signIn:
+            guard let name = signInName, let expires = mind.signIn.expires else { return nil }
+            values = ["name": name, "time": SignInReminder.words(for: expires.timeIntervalSinceNow)]
+        case .focusDone(let minutes): values = ["minutes": String(minutes)]
+        }
+        return (line ?? speech?.line(for: mood(for: errand), pet: character))?.filled(values)
     }
 
     private func nextLine(askingFor need: Need) -> SpeechLibrary.Line? {

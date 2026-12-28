@@ -5,7 +5,9 @@ import CorgiCore
 /// Debug: acts something out on request (SIGUSR2), so it can be watched without waiting for it.
 extension PetController {
     /// Debug (SIGUSR2): "peek" puts it down at an outer screen edge, "cross" walks it over to the next display,
-    /// "check" checks for updates without the dialog, "ending", "ended" and "back" are the three visits about a sign-in, anything else is a care visit.
+    /// "check" checks for updates without the dialog, "ending", "ended" and "back" are the three visits about a sign-in,
+    /// "focus" is the end of a focus session, "talk" is you dictating for eight seconds, "music" and "newyear" speak for
+    /// themselves, anything else is a care visit.
     func replay(_ what: String) {
         switch what {
         case "peek": replayPeek()
@@ -14,6 +16,10 @@ extension PetController {
         case "ending": replaySignIn(.soon)
         case "ended": replaySignIn(.over)
         case "back": replaySignIn(.back)
+        case "focus": replayVisit(.focusDone(minutes: 25))
+        case "talk": ears.pretend(mic: true, for: 8)
+        case "music": ears.pretend(music: true, for: 25)
+        case "newyear": perform(.moment(.newYear(Calendar.current.component(.year, from: Date()) + 1)))
         default: replayCareVisit()
         }
     }
@@ -50,10 +56,12 @@ extension PetController {
         executor.targetX = floor.clampX(body.position.x) + (floor.minX > body.position.x ? 260 : -260)
     }
 
-    private func replaySignIn(_ stage: SignInReminder.Stage) {
+    private func replaySignIn(_ stage: SignInReminder.Stage) { replayVisit(.signIn(stage)) }
+
+    private func replayVisit(_ errand: PetMind.Errand) {
         guard peek == nil, body.mode != .held else { return }
         mind.wake()
-        perform(mind.visit(.signIn(stage)))
+        perform(mind.visit(errand))
     }
 
     /// Comes over to the cursor asking for food and, a moment later, gets it, as if clicked.

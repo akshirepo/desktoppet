@@ -9,8 +9,12 @@ public final class PetMind {
         /// Seconds since you last touched the keyboard or mouse.
         public var idleSeconds: TimeInterval = 0
         public var fullScreen = false
-        /// Your microphone or camera is on.
+        /// Your microphone has been open for a while.
         public var inCall = false
+        /// It has only just been opened: you're dictating, most likely.
+        public var talking = false
+        /// Your music player is playing.
+        public var musicOn = false
         public var mode: BodyMode = .grounded
         /// Put away behind a screen edge.
         public var hiding = false
@@ -44,14 +48,24 @@ public final class PetMind {
         /// Say a line from this mood.
         case say(mood: String)
         case moment(Moment)
-        /// Say that the sign-in is ending, right where it is.
-        case signIn(SignInReminder.Stage)
+        /// Say this right where it is, without coming over.
+        case tell(Errand)
     }
 
     /// Why it comes over to you.
     public enum Errand: Equatable {
         case need(Need)
         case signIn(SignInReminder.Stage)
+        case focusDone(minutes: Int)
+
+        /// The face it tells you with. Nil is its usual hopeful one.
+        public var face: AnimState? {
+            switch self {
+            case .need: return nil
+            case .signIn(let stage): return SignInReminder.face(for: stage)
+            case .focusDone: return .happy
+            }
+        }
     }
 
     public let needs: NeedsEngine
@@ -67,18 +81,17 @@ public final class PetMind {
     public var remindsOfSignIn = true {
         didSet {
             guard !remindsOfSignIn else { return }
-            callingOut = nil
+            if case .signIn? = callingOut?.errand { callingOut = nil }
             if case .signIn? = errand { endErrand() }
         }
     }
     public var signIn = SignInReminder()
+    /// The focus timer, from when you start it until it has told you that the time is up.
+    public private(set) var focus: Focus?
     /// What it came over for, while `brain.current == .askCare`.
     public private(set) var errand: Errand?
     /// The face that goes with what it's telling you: scared when your sign-in has run out, happy when it's back.
-    public var face: AnimState? {
-        if case .signIn(let stage)? = errand { return SignInReminder.face(for: stage) }
-        return callingOut.flatMap { SignInReminder.face(for: $0.stage) }
-    }
+    public var face: AnimState? { (errand ?? callingOut?.errand)?.face }
     /// What it came over to ask for.
     public var askingFor: Need? { if case .need(let n)? = errand { return n } else { return nil } }
     /// The screen is locked or asleep and nobody can see it: it rests, and a visit under way is off.
@@ -109,8 +122,12 @@ public final class PetMind {
     private var askElapsed: TimeInterval = 0
     private var quietSince: Date?
     /// Saying it without coming over: how many more times, and when next.
-    private var callingOut: (stage: SignInReminder.Stage, times: Int, next: Date)?
+    private var callingOut: (errand: Errand, times: Int, next: Date)?
     private var nextReminder = Date.distantPast
+    /// It has put its headphones on for the music you have on now.
+    private var hasJoinedIn = false
+    private var nextTune = Date.distantPast
+    private var nextLookAtTheDate = Date.distantPast
 
     public init(needs: NeedsEngine, brain: Brain = Brain(), clock: Clock = SystemClock(), calendar: Calendar = .current) {
         self.needs = needs
@@ -168,6 +185,19 @@ public final class PetMind {
         if needs.state.isAsleep { needs.setAsleep(false) }
     }
 
+    /// Works alongside you for a while. With nothing else to hold on to it sits down with its book.
+    public func startFocus(_ focus: Focus, settles: Bool) -> [Event] {
+        self.focus = focus
+        if errand != nil { endErrand() }
+        guard settles else { return [] }
+        wake()
+        return [interrupt(.read, for: .random(in: brain.config.calmDurations[.read] ?? 180...480))]
+    }
+
+    public func stopFocus() { focus = nil }
+
+    public var isFocusing: Bool { focus.map { !$0.isOver(at: clock.now) } ?? false }
+
     /// Comes over now.
     public func visit(_ errand: Errand) -> Event {
         self.errand = errand
@@ -204,10 +234,13 @@ public final class PetMind {
         noticeYou(s, now)
         updateVisit(s, now)
         var events = updateRest(dt: dt, s)
-        if let hello = greeting(s, now) { return events.filter { $0 != .wokeUp } + hello }
+        if let hello = newYear(s, now) ?? greeting(s, now) { return events.filter { $0 != .wokeUp } + hello }
         // It gets up first; what to do next can wait until it has.
         if events.contains(.wokeUp) { return events }
-        if !s.midMove, let next = brain.update(dt: dt, context(s)) { events.append(.begin(next)) }
+        // While you're talking it's all ears; what to do next can wait for that as well.
+        let listens = s.talking && Self.canListen.contains(brain.current)
+        if !s.midMove, !listens, let next = brain.update(dt: dt, context(s)) { events.append(.begin(next)) }
+        events += joinIn(s, now)
         let reminder = remind(s, now)
         events += reminder.isEmpty ? ask(dt: dt, s, now) : reminder
         events += remark(s, now)
@@ -253,16 +286,22 @@ public final class PetMind {
             endErrand()
         } else if !s.onItsWay {
             hasArrived = true
-            if case .signIn(let stage) = errand { signIn.tell(stage, at: now) }
+            told(errand, now)
+            // It doesn't walk off in the middle of your sentence.
+            if s.talking { brain.extend(to: 4) }
         } else if !hasArrived, now.timeIntervalSince(askedAt) < longestTrip {
             brain.extend(to: visitSeconds)
         }
     }
 
     private func context(_ s: Senses) -> BrainContext {
-        BrainContext(needs: needs.state, lowThreshold: needs.config.lowThreshold, canHop: s.canHop, atHome: s.atHome,
-                     secondsAwayFromHome: s.secondsAwayFromHome, bored: boredom.isBored(needs.state),
-                     secondsSinceInteraction: boredom.secondsSinceInteraction, stayPut: s.stayPut, hush: s.hush)
+        var ctx = BrainContext(needs: needs.state, lowThreshold: needs.config.lowThreshold, canHop: s.canHop, atHome: s.atHome,
+                               secondsAwayFromHome: s.secondsAwayFromHome, bored: boredom.isBored(needs.state),
+                               secondsSinceInteraction: boredom.secondsSinceInteraction, stayPut: s.stayPut,
+                               hush: s.hush || s.talking || isFocusing)
+        ctx.musicOn = s.musicOn
+        ctx.working = isFocusing
+        return ctx
     }
 
     /// Dozes off when you step away or something is full screen. Looks twice a second, not every frame.
@@ -296,10 +335,53 @@ public final class PetMind {
     private static let busyDoing: Set<Behavior> = [.eat, .drink, .bath, .fetch, .ballChase, .greet, .yawn, .dangle, .fall,
                                                    .chaseMe, .askCare, .beg, .peek, .arrive, .hopToWindow]
 
+    /// Poses it can look up from to listen to you.
+    private static let canListen: Set<Behavior> = [.idle, .sit, .read, .music, .watchTV]
+
+    /// You aren't in the middle of something, and it's where you can see it.
+    private func isGoodTime(_ s: Senses) -> Bool {
+        !s.hush && !s.talking && !s.hiding && !s.inHand && !s.chasingYou && !s.ballInPlay
+            && (s.mode == .grounded || s.mode == .clinging)
+    }
+
+    /// Nor is the pet.
+    private func isAtEase(_ s: Senses) -> Bool {
+        isGoodTime(s) && !brain.current.countsAsSleep && !Self.busyDoing.contains(brain.current)
+    }
+
     /// Free to say or ask for something of its own accord.
-    private func isFree(_ s: Senses) -> Bool {
-        !s.hush && !s.hiding && !s.inHand && !s.chasingYou && !s.ballInPlay && (s.mode == .grounded || s.mode == .clinging)
-            && !brain.current.countsAsSleep && !Self.busyDoing.contains(brain.current)
+    private func isFree(_ s: Senses) -> Bool { isAtEase(s) && !isFocusing }
+
+    /// You put music on: on go its headphones. It nods along for a few minutes, and more often than otherwise for as
+    /// long as there's music. When that stops while it's listening, it takes them off.
+    private func joinIn(_ s: Senses, _ now: Date) -> [Event] {
+        guard s.musicOn != hasJoinedIn, !s.midMove else { return [] }
+        guard s.musicOn else {
+            hasJoinedIn = false
+            return brain.current == .music && isAtEase(s) ? [interrupt(.sit, for: 8)] : []
+        }
+        guard brain.current != .music else {
+            hasJoinedIn = true
+            return []
+        }
+        guard isAtEase(s), s.mode == .grounded, s.idleSeconds < 60, needs.state.energy >= brain.config.bedtimeEnergy else { return [] }
+        hasJoinedIn = true
+        let begin = interrupt(.music, for: .random(in: brain.config.calmDurations[.music] ?? 180...420))
+        guard !isFocusing, now >= nextTune else { return [begin] }
+        nextTune = now.addingTimeInterval(2 * 3600)
+        return [begin, .say(mood: "music")]
+    }
+
+    /// The first moment of the year you're there for, midnight if you're up: a wave, a wish and some fireworks.
+    private func newYear(_ s: Senses, _ now: Date) -> [Event]? {
+        guard now >= nextLookAtTheDate else { return nil }
+        nextLookAtTheDate = now.addingTimeInterval(1)
+        guard s.idleSeconds < 30, isGoodTime(s), !isFocusing, let year = needs.yearToCelebrate(calendar: calendar) else { return nil }
+        if s.mode == .grounded, brain.current.countsAsSleep, rest.phase == .awake { wake() }
+        guard isFree(s), !s.midMove else { return nil }
+        needs.celebrated(year: year)
+        welcome = nil
+        return (s.mode == .grounded ? [interrupt(.greet, for: 7)] : []) + [.moment(.newYear(year))]
     }
 
     /// Says hello once it can: a wave from the floor, just the words while it's holding on to a window.
@@ -340,28 +422,50 @@ public final class PetMind {
         }
     }
 
-    /// Your sign-in is ending: it comes over and says so, waking up for it if it has to. In a call or a full screen app
-    /// it holds the first reminder back, and says the last one from where it is.
+    /// What it has to tell you, if anything. `loud`: also in a full screen app, or when you've put it away.
+    private func news(_ s: Senses, _ now: Date) -> (errand: Errand, loud: Bool)? {
+        if let focus, focus.isOver(at: now) {
+            // You asked for it, so it says so in full screen as well. A call it doesn't talk through.
+            if focus.isOldNews(at: now) { self.focus = nil }
+            else if !s.inCall, s.idleSeconds < 60 || s.fullScreen { return (.focusDone(minutes: focus.minutes), true) }
+        }
+        guard remindsOfSignIn, s.idleSeconds < 60 || s.hush, let stage = signIn.due(at: now) else { return nil }
+        return (.signIn(stage), stage == .last)
+    }
+
+    /// It has told you, or it's there and about to.
+    private func told(_ errand: Errand, _ now: Date) {
+        switch errand {
+        case .need: break
+        case .signIn(let stage): signIn.tell(stage, at: now)
+        case .focusDone:
+            focus = nil
+            // Your break is a good time to look after it, but this first.
+            asking.hold(until: now.addingTimeInterval(90))
+        }
+    }
+
+    /// Your sign-in is ending or the focus timer is up: it comes over and says so, waking up for it if it has to. In a
+    /// call or a full screen app it holds the first sign-in reminder back, and says the last one from where it is.
     private func remind(_ s: Senses, _ now: Date) -> [Event] {
         if let c = callingOut, now >= c.next {
-            callingOut = c.times > 1 ? (c.stage, c.times - 1, now.addingTimeInterval(Self.callEvery)) : nil
-            return [.signIn(c.stage)]
+            callingOut = c.times > 1 ? (c.errand, c.times - 1, now.addingTimeInterval(Self.callEvery)) : nil
+            return [.tell(c.errand)]
         }
-        guard remindsOfSignIn, welcome == nil, now >= nextReminder, !s.inHand, s.idleSeconds < 60 || s.hush,
-              let stage = signIn.due(at: now) else { return [] }
+        guard welcome == nil, now >= nextReminder, !s.inHand, !s.talking, let (errand, loud) = news(s, now) else { return [] }
         if s.hush || s.chasingYou || s.mode == .clinging {
             // Words only. Behind the screen edge there's nowhere to put them.
-            guard !s.hiding, !s.hush || stage == .last else { return [] }
-            signIn.tell(stage, at: now)
-            callingOut = (stage, 2, now.addingTimeInterval(Self.callEvery))
-            return [.signIn(stage)]
+            guard !s.hiding, !s.hush || loud else { return [] }
+            told(errand, now)
+            callingOut = (errand, 2, now.addingTimeInterval(Self.callEvery))
+            return [.tell(errand)]
         }
-        // You put it away, so it comes out for the last reminder only.
-        guard s.hiding ? stage == .last : s.mode == .grounded, !s.ballInPlay, !s.midMove else { return [] }
+        // You put it away, so it only comes out for what can't wait.
+        guard s.hiding ? loud : s.mode == .grounded, !s.ballInPlay, !s.midMove else { return [] }
         if brain.current.countsAsSleep { wake() }
         guard s.hiding || !Self.busyDoing.contains(brain.current) else { return [] }
         nextReminder = now.addingTimeInterval(60)          // if it never gets there, it tries again
-        return [visit(.signIn(stage))]
+        return [visit(errand)]
     }
 
     private static let callEvery: TimeInterval = 3.2
