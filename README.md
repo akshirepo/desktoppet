@@ -74,7 +74,7 @@ Click the menu bar icon (its face, with its eyes closed while it sleeps) or righ
 
 ## What's on TV
 
-Put GIFs in `~/Library/Application Support/DesktopPet/TV/` and they're on its TV: one each time it sits down to watch, another every minute or two, and the next one when you click the TV. New files are picked up the next time it watches. PNGs work as well, moving or not. Any size will do, but the sheep's screen is only 64 by 45 dots (the corgi's 23 by 18), so simple pictures with big shapes look best. About a minute of pictures in all is kept.
+Put GIFs in `~/Library/Application Support/DesktopPet/TV/` and they're on its TV: one each time it sits down to watch, another every minute or two, and the next one when you click the TV. New files are picked up the next time it watches. PNGs work as well, moving or not. Any size will do, but the screen is only 64 by 45 dots, so simple pictures with big shapes look best. About a minute of pictures in all is kept.
 
 Without any you see what's always on, and a click gives you a moment of snow.
 
@@ -96,7 +96,7 @@ The corgi and sheep art is built into the app. To use your own, put a pack folde
 
 A pack is one folder per animation state with numbered PNG frames, plus a `manifest.json`. See `Assets/Packs/CorgiPack/manifest.json` for the format and the full list of states. Frames should face right; the app mirrors them when the pet walks left. Missing states fall back to `idle`.
 
-A pack can also have `bridges`: one-shot transition animations between poses, like `stand>sit`, `sit>sleep`, `enter:watch` (getting into an activity from the standing or sitting pose) and `pair:walk>fetch`. Set `"reversed": true` to play a folder backwards, for example `sit>stand` from the `stand>sit` frames. Without bridges the pet switches poses directly. A state can set `"posture"` (`stand`, `sit` or `lie`) and `"scale"` (a size correction for a pose drawn bigger or smaller than the rest).
+A pack can also have `bridges`: one-shot transition animations between poses, like `stand>sit`, `sit>sleep`, `enter:watch` (getting into an activity from the standing or sitting pose) and `pair:walk>fetch`. Set `"reversed": true` to play a folder backwards, for example `sit>stand` from the `stand>sit` frames. Without bridges the pet switches poses directly. `happy` is the pet being petted while it sits; draw `happyStanding` as well and it stays on its feet when it was standing. A state can set `"posture"` (`stand`, `sit` or `lie`) and `"scale"` (a size correction for a pose drawn bigger or smaller than the rest).
 
 A state can have a `life`, which keeps it from being one loop over and over. Its own frames are then a breath, and between breaths it rests on the first frame and now and then does an act, a short animation that starts and ends on that frame:
 
