@@ -47,6 +47,8 @@ public struct AnimationSpec: Codable, Equatable {
     public var life: LifeSpec?
     /// What floats up from it: notes from its headphones, or just where its Zzz come from.
     public var puffs: PuffSpec?
+    /// The TV it's watching.
+    public var screen: ScreenSpec?
 
     public init(folder: String, fps: Double, loop: Bool, anchor: [Double], posture: Posture? = nil, reversed: Bool? = nil) {
         self.folder = folder

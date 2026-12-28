@@ -102,7 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func makeBackend() -> AnimationBackend {
         for candidate in [profile, PetProfile(character: .corgi)] {
             do {
-                return try FrameSequenceBackend(packURL: Self.packURL(for: candidate))
+                return try FrameSequenceBackend(packURL: Self.packURL(for: candidate),
+                                                shows: StateStore.defaultDirectory.appendingPathComponent("TV"))
             } catch {
                 NSLog("DesktopPet: could not load \(candidate.packFolderName): \(error)")
             }

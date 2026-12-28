@@ -20,6 +20,7 @@ final class FrameSequenceBackend: AnimationBackend {
     /// The pet sprite itself, so a neighbouring display can mirror it while the pet straddles a seam.
     var spriteNode: SKSpriteNode { sprite }
     private let shadow = PetShadow()
+    private let television: TVScreen?
 
     private var poses: [AnimState: Clip] = [:]
     /// Named one-shot transitions ("stand>sit", "enter:watch", ...).
@@ -72,7 +73,8 @@ final class FrameSequenceBackend: AnimationBackend {
     /// Bubbles start just above the top of the current pose, so they sit close over a pet that's lying down too.
     var bubbleHeight: CGFloat { box.maxY + 3 }
 
-    init(packURL: URL) throws {
+    /// `shows` is a folder with things to watch on its TV.
+    init(packURL: URL, shows: URL? = nil) throws {
         let manifest = try AnimationManifest.load(from: packURL.appendingPathComponent("manifest.json"))
         let packScale = CGFloat(manifest.scale ?? 1)
         var folders: [String: FrameFolder] = [:]
@@ -143,8 +145,10 @@ final class FrameSequenceBackend: AnimationBackend {
             let mirrored = CGRect(x: -bounds.maxX, y: bounds.minY, width: bounds.width, height: bounds.height)
             movementBounds = movementBounds.union(bounds).union(mirrored)
         }
+        television = poses[.watch].flatMap { watch in watch.spec.screen.flatMap { TVScreen($0, in: watch, shows: shows) } }
         budget.pinned = Set(Self.keptReady.compactMap { poses[$0]?.folder.name })
         node.addChild(sprite)
+        if let television { sprite.addChild(television.node) }
         node.addChild(shadow.node)                // drawn underneath
         play(.idle)
         guard shown != nil else { throw AnimationManifestError.missingIdle }
@@ -324,6 +328,8 @@ final class FrameSequenceBackend: AnimationBackend {
         player.advance(dt)
         breathe(dt)
         show()
+        // It leans in when something starts.
+        if television?.advance(dt, on: isTVOn, mirrored: mirrored) == true { lives[.watch]?.want("lean") }
         // The shadow is under what's drawn, whichever way that faces.
         let feet = shown.flatMap { $0.clip.footing(of: $0.picture) }
         shadow.follow(mirrored ? feet.map { -$0.upperBound ... -$0.lowerBound } : feet, dt: dt)
@@ -369,6 +375,25 @@ final class FrameSequenceBackend: AnimationBackend {
         guard let clip = bridges[Bridge.pair(.roam, .holdBall)], player.take?.art === clip else { return false }
         return lapTime >= caught
     }
+
+    // MARK: Watching TV
+
+    /// The TV is there with a picture on it: while it watches, and for a bit of settling down and getting up.
+    private var isTVOn: Bool {
+        if let pose { return pose == .watch }
+        guard let take = player.take, let on = poses[.watch]?.spec.screen?.on else { return false }
+        if take.art === bridges[Bridge.enter(.watch)] { return player.frame >= on - 1 }
+        if take.art === bridges[Bridge.exit(.watch)] { return take.reel.pictures.count - 1 - player.frame >= on - 1 }
+        return false
+    }
+
+    var tv: CGRect? {
+        guard let television, pose == .watch else { return nil }
+        let r = television.frame
+        return facingRight ? r : CGRect(x: -r.maxX, y: r.minY, width: r.width, height: r.height)
+    }
+
+    func zap() { television?.zap() }
 
     // MARK: Turning round
 

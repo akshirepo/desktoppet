@@ -161,6 +161,11 @@ public final class Life {
         noticed = name
     }
 
+    /// There's a reason for this act: it does it the next still moment.
+    public func want(_ act: String) {
+        if due[act] != nil { due[act] = 0 }
+    }
+
     /// This pose has a way to listen.
     public var canListen: Bool { spec.acts?[Self.listen]?.hold != nil }
 

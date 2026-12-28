@@ -40,6 +40,10 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     var ball: BallArt? { get }
     /// What's on screen has the caught ball drawn in it.
     var drawsBall: Bool { get }
+    /// The screen of the TV it's watching, relative to the feet, as it faces now. Nil when there's none on.
+    var tv: CGRect? { get }
+    /// Puts the next thing on it.
+    func zap()
     /// Height above the feet where speech and thought bubbles start.
     var bubbleHeight: CGFloat { get }
 }

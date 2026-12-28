@@ -91,7 +91,26 @@ final class OverlayManager {
             m.zRotation = sprite.zRotation
             m.zPosition = corgiNode.zPosition + sprite.zPosition
             m.position = CGPoint(x: p.x - o.frame.minX + sprite.position.x * scale, y: p.y - o.frame.minY + sprite.position.y * scale)
+            mirrorScreen(of: sprite, on: m, scale: scale)
         }
+    }
+
+    /// What's on its TV, which lies on top of the pet's own picture.
+    private func mirrorScreen(of sprite: SKSpriteNode, on copy: SKSpriteNode, scale: CGFloat) {
+        guard let screen = sprite.children.first as? SKSpriteNode, !screen.isHidden else {
+            copy.children.first?.isHidden = true
+            return
+        }
+        let there = copy.children.first as? SKSpriteNode ?? {
+            let n = SKSpriteNode()
+            copy.addChild(n)
+            return n
+        }()
+        there.isHidden = false
+        there.texture = screen.texture
+        there.size = CGSize(width: screen.size.width * scale, height: screen.size.height * scale)
+        there.position = CGPoint(x: screen.position.x * scale, y: screen.position.y * scale)
+        there.zPosition = screen.zPosition
     }
 
     /// For the debug recorder: each display's redraw rate, whether it's the one the pet is on, and where its copy of
