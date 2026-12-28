@@ -116,6 +116,17 @@ enum Effects {
         return false
     }
 
+    /// It bursts, and it's gone.
+    static func pop(_ ball: SKNode) {
+        guard let scene = ball.parent else { return }
+        let pop: SKNode = Doodles.texture("starburst").map { SKSpriteNode(texture: $0, size: CGSize(width: 30, height: 30)) }
+            ?? { let l = SKLabelNode(text: "💥"); l.fontSize = 22; return l }()
+        pop.position = ball.position
+        scene.addChild(pop)
+        pop.run(.sequence([.fadeOut(withDuration: 0.6), .removeFromParent()]))
+        ball.removeFromParent()
+    }
+
     static func makeBall(_ art: BallArt?) -> SKNode {
         if let art { return SKSpriteNode(texture: art.texture, size: art.size) }
         let ball = SKShapeNode(circleOfRadius: 7)

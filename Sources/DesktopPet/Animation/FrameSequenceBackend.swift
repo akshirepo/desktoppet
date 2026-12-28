@@ -235,7 +235,7 @@ final class FrameSequenceBackend: AnimationBackend {
             return
         }
         start(in: state, box: clip.box)
-        let first = FramePlayer.Take(clip, life?.round(of: reel) ?? reel)
+        let first = FramePlayer.Take(clip, life?.holdsStill == true ? .hold(reel.pictures[0], for: 0.05) : life?.round(of: reel) ?? reel)
         if clip.spec.loop {
             player.loop(first, next: onward)
         } else {
@@ -299,6 +299,15 @@ final class FrameSequenceBackend: AnimationBackend {
 
     var isPlayedOut: Bool { !player.isLooping && player.progress >= 1 }
 
+    func holdStill(_ on: Bool) { for life in lives.values { life.holdsStill = on } }
+
+    var isWaiting: Bool { pose.flatMap { lives[$0] }?.holdsStill == true && player.take?.reel.pictures.count == 1 }
+
+    func meeting(in state: AnimState) -> (at: CGPoint, after: TimeInterval)? {
+        guard let clip = poses[state], let point = clip.spec.meet.flatMap(clip.point) else { return nil }
+        return (point, clip.spec.touchesAfter)
+    }
+
     func notice(_ toward: Toward) { pose.flatMap { lives[$0] }?.notice(toward) }
 
     func listen(_ on: Bool) {
@@ -320,6 +329,8 @@ final class FrameSequenceBackend: AnimationBackend {
             if let name = life.noticed, player.take?.reel.pictures.count == 1, acts[pose]?[name]?.folder.textures != nil {
                 player.skip()
             }
+            // The other pet is waiting: it breathes out and it's ready.
+            if life.holdsStill, player.take?.art === clip(for: pose), !isWaiting { hurry = Self.hurried }
             // Nor does it stay with its ear up once you've stopped.
             if life.hasHeard, let take = player.take, player.picture == take.reel.pictures.first { player.skip() }
             if life.isWanted, acts[pose]?[Life.listen]?.folder.textures != nil {

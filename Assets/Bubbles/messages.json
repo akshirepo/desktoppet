@@ -789,6 +789,74 @@
         "Teach me to {trick}?",
         "Can I learn to {trick}?"
       ]
+    },
+    {
+      "id": "friend",
+      "label": "With the other pet",
+      "icon": "heart",
+      "pose": "idle",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Best friend ever!",
+        "You smell like clover.",
+        "I like having company.",
+        "Again tomorrow?",
+        "We make a good team."
+      ],
+      "sheep": [
+        "You're my favorite dog.",
+        "That tickled a bit.",
+        "Nice cold nose!",
+        "I'm glad you're here.",
+        "We're a tiny flock now."
+      ]
+    },
+    {
+      "id": "meToo",
+      "label": "Wants to be petted as well",
+      "icon": "heart",
+      "pose": "wave",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Me too, me too!",
+        "I have a head as well!",
+        "Ooh, is there a line?",
+        "My turn next?"
+      ],
+      "sheep": [
+        "Me too, please?",
+        "I'm here as well!",
+        "Is it my turn now?",
+        "I'm softer, you know."
+      ]
+    },
+    {
+      "id": "tagged",
+      "label": "Out of breath after playing tag",
+      "icon": "star",
+      "pose": "sit",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Got you! Phew.",
+        "I win. I think?",
+        "Short legs, big speed!",
+        "Rematch later?"
+      ],
+      "sheep": [
+        "Gotcha! Phew.",
+        "Wool is not aerodynamic.",
+        "You're it. Forever.",
+        "I need a minute."
+      ]
     }
   ]
 }

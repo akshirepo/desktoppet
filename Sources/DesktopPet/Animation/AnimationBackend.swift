@@ -29,6 +29,12 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     func advance(dt: TimeInterval, body: Body)
     /// What's on plays once, and has: it stays on its last picture.
     var isPlayedOut: Bool { get }
+    /// It stays on the first picture of what it's in from the next still moment on, ready to start at a word.
+    func holdStill(_ on: Bool)
+    var isWaiting: Bool { get }
+    /// Where it touches the other pet or the ball in this pose, relative to the feet and facing right, and how long after
+    /// it starts. Nil when it has no art for that.
+    func meeting(in state: AnimState) -> (at: CGPoint, after: TimeInterval)?
     /// The cursor came by on that side.
     func notice(_ toward: Toward)
     /// You're talking: it looks up and listens until you're done, if its pose has a way to.

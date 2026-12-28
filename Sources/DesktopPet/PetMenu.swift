@@ -34,6 +34,9 @@ struct PetMenuActions {
     /// What it can do, how often it has tried, and nil for what it's too young for.
     var tricks: [(trick: Trick, tries: Int?)]
     var askForTrick: (Trick) -> Void
+    /// What they can do together, when there are two of them out.
+    var together: [Duo.Scene]
+    var playTogether: (Duo.Scene) -> Void
     var stats: () -> Void
     var toggleDebug: () -> Void
     var debugOn: Bool
@@ -93,6 +96,7 @@ enum PetMenu {
         menu.addItem(ClosureMenuItem("Bath", icon: "affection", handler: a.bath))
         menu.addItem(ClosureMenuItem("Nap", icon: "sleep", handler: a.nap))
         menu.addItem(tricksItem(a))
+        if !a.together.isEmpty { menu.addItem(togetherItem(a)) }
         menu.addItem(.separator())
         menu.addItem(focusItem(a))
         menu.addItem(ClosureMenuItem("Stats…", icon: "settings", handler: a.stats))
@@ -161,6 +165,15 @@ enum PetMenu {
                 : String(repeating: "★", count: stars) + String(repeating: "☆", count: 3 - stars))
             menu.addItem(it)
         }
+        item.submenu = menu
+        return item
+    }
+
+    private static func togetherItem(_ a: PetMenuActions) -> NSMenuItem {
+        let item = NSMenuItem(title: "Together", action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "heart", accessibilityDescription: "Together")
+        let menu = NSMenu()
+        for scene in a.together { menu.addItem(ClosureMenuItem(scene.title) { a.playTogether(scene) }) }
         item.submenu = menu
         return item
     }

@@ -17,6 +17,13 @@ final class Household: SceneInputHandler {
     var onCheckForUpdates: (() -> Void)?
     var onRightClick: ((PetController, NSEvent, NSView) -> Void)?
 
+    /// What two of them do together. Nil with only one out.
+    private var duo: Duo?
+    private var scenes: Set<Duo.Scene> = []
+    /// The ball they pass each other.
+    private var ballNode: SKNode?
+    private var ballSize: CGSize = .zero
+
     private let recorder = FrameRecorder()
     private lazy var freezeWatch = FreezeWatch.ifAskedFor()
     /// Each display's current Space, to tell which way a switch went (`Spaces`).
@@ -38,11 +45,13 @@ final class Household: SceneInputHandler {
         guard let i = pets.firstIndex(where: { $0 === pet }) else { return }
         pets.insert(pets.remove(at: i), at: 0)
         for pet in pets { pet.mind.isLead = pet === pets[0] }
+        if i != 0 { pairUp() }
     }
 
     /// Another one comes out.
     func add(_ pet: PetController) {
         pets.append(pet)
+        pairUp()
         pet.setPaused(isPaused)
         pet.worldSeen()
     }
@@ -50,6 +59,7 @@ final class Household: SceneInputHandler {
     func remove(_ pet: PetController) {
         pet.leave()
         pets.removeAll { $0 === pet }
+        pairUp()
     }
 
     func start() {
@@ -63,7 +73,14 @@ final class Household: SceneInputHandler {
         ) { [weak self] _ in self?.screensChanged() }
         recorder.listen()
         recorder.onReplay = { [weak self] what in
-            if what == "check" { self?.onCheckForUpdates?() } else { self?.pets.first?.replay(what) }
+            guard let self else { return }
+            if what == "check" {
+                self.onCheckForUpdates?()
+            } else if what.hasPrefix("both "), let scene = Duo.Scene(rawValue: String(what.dropFirst(5))) {
+                self.play(scene)
+            } else {
+                self.pets.first?.replay(what)
+            }
         }
         lookout.desktops { [weak self] in self?.spaces = $0 }
         workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -131,7 +148,9 @@ final class Household: SceneInputHandler {
         }
         let cursor = NSEvent.mouseLocation
         refreshScreenBounds()
+        direct(dt: min(gap, 0.1), now: now)
         for pet in pets { pet.step(dt: min(gap, 0.1), now: now, cursor: cursor) }
+        drawBall()
         if let pet = pets.first {
             recorder.capture(node: pet.backend.node, mirror: pet.layer.visibleMirror, global: pet.body.position,
                              info: pet.debugState(fps: timerFPS) + "\t" + pet.layer.debugState())
@@ -139,7 +158,93 @@ final class Household: SceneInputHandler {
         debug.update(pets: pets, overlays: overlays)
         overlays.setClickThrough(!pets.contains { $0.wantsMouse(at: cursor) })
         // The art plays at about 24 fps, so the screen never drops below 30; moving gets 60 so it glides.
-        setRate(pets.contains(where: \.isGliding) ? 60 : 30)
+        setRate(ballNode != nil || pets.contains(where: \.isGliding) ? 60 : 30)
+    }
+
+    // MARK: The two of them
+
+    private func pairUp() {
+        if ballNode != nil { putBallAway() }
+        for pet in pets where pet.brain.current == .together { pet.brain.finishCurrent() }
+        duo = pets.count == 2 ? Duo() : nil
+        scenes = pets.dropFirst().reduce(pets.first?.scenes ?? []) { $0.intersection($1.scenes) }
+    }
+
+    func friend(of pet: PetController) -> PetController? { pets.count == 2 ? pets.first { $0 !== pet } : nil }
+
+    func sharesTV(_ pet: PetController) -> Bool {
+        pets.firstIndex { $0 === pet }.flatMap { duo?.sharesTV($0) } ?? false
+    }
+
+    /// What they can do together, for the menu.
+    var together: [Duo.Scene] { duo == nil ? [] : Duo.Scene.allCases.filter(scenes.contains) }
+
+    func play(_ scene: Duo.Scene) {
+        pets.forEach { $0.comeDown() }
+        duo?.ask(for: scene)
+    }
+
+    func petted(_ pet: PetController) { pets.firstIndex { $0 === pet }.map { duo?.petted($0) } }
+
+    func did(_ trick: Trick, _ pet: PetController) { pets.firstIndex { $0 === pet }.map { duo?.did(trick, $0) } }
+
+    private func direct(dt: TimeInterval, now: CFTimeInterval) {
+        guard let duo, pets.count == 2 else { return }
+        var setting = Duo.Setting()
+        setting.scenes = scenes
+        setting.musicOn = ears.hearing.musicOn
+        setting.isLively = pets.contains { $0.mind.boredom.secondsSinceInteraction < $0.brain.config.engagedFor }
+        let before = duo.doing
+        let cues = duo.update(dt: dt, pets.map { $0.asOne(at: now) }, setting)
+        if duo.doing != before { TransitionLog.append("together: \(duo.doing)") }
+        cues.forEach(follow)
+    }
+
+    private func follow(_ cue: Duo.Cue) {
+        switch cue {
+        case .go(let i, let x, let facingRight, let running): pets[i].meet(at: x, facingRight: facingRight, running: running)
+        case .pose(let i, let pose): pets[i].strike(pose)
+        case .getSet(let i, let next): pets[i].getSet(for: next)
+        case .begin(let i, let b, let seconds): pets[i].take(b, for: seconds)
+        case .watchAlong(let i, let seconds): pets[i].take(.watchTV, for: seconds)
+        case .linger(let i, let seconds): pets[i].brain.extend(to: seconds)
+        case .say(let i, let mood): pets[i].say(mood: mood)
+        case .hearts:
+            pets.forEach { $0.heartsForTheOther() }
+            pets[0].sounds.play(.happy)
+        case .tagged(let i):
+            pets[i].tagged()
+            pets[1 - i].sounds.play(pets[1 - i].petSound)
+        case .ballOut(let i): takeBallOut(of: pets[i])
+        case .kicked(let i): pets[i].sounds.play(.ballBounce)
+        case .ballAway: putBallAway()
+        case .enjoyed(let i): pets[i].needs.hadFun()
+        case .aside(let i, let x): pets[i].stepAside(to: x)
+        case .trick(let i, let trick): pets[i].copy(trick)
+        case .part(let i): pets[i].brain.finishCurrent()
+        }
+    }
+
+    private func takeBallOut(of pet: PetController) {
+        ballNode?.removeFromParent()
+        ballSize = pet.backend.ball?.size ?? CGSize(width: 14, height: 14)
+        ballNode = Effects.makeBall(pet.backend.ball)
+        ballNode?.zPosition = 15
+        pet.sounds.play(.ballBounce)
+    }
+
+    private func putBallAway() {
+        guard let ballNode else { return }
+        pets.first?.sounds.play(.ballPop)
+        Effects.pop(ballNode)
+        self.ballNode = nil
+    }
+
+    private func drawBall() {
+        guard let node = ballNode, let ball = duo?.ball, let pet = pets.first else { return }
+        node.setScale(pet.drawScale)
+        node.zRotation = ball.angle
+        overlays.place(node, global: CGPoint(x: ball.x, y: pet.body.position.y + (ballSize.height / 2 + ball.height) * pet.drawScale))
     }
 
     // MARK: Around them

@@ -15,6 +15,7 @@ public enum Posture: String, Codable {
         .eatHalf: .lie, .eatEmpty: .lie, .drinkHalf: .lie, .drinkEmpty: .lie,
         .roam: .stand,
         .trickPaw: .sit, .trickSpin: .stand, .trickRoll: .stand, .trickFlip: .stand,
+        .ready: .stand, .nuzzle: .stand, .pass: .stand, .watchAlong: .lie,
     ]
 }
 

@@ -59,9 +59,25 @@ public final class BehaviorExecutor {
     public var peekStandX: CGFloat?
     /// Feet x that `arrive` runs on to after coming in from the screen edge. Set by the caller.
     public var arriveX: CGFloat?
+    /// Where `together` goes to, on foot or running, and which way it looks once it's there.
+    private var meeting: (x: CGFloat, facingRight: Bool, running: Bool)?
+    /// It's there.
+    public private(set) var isAtMeeting = false
 
     public init(rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
         self.rng = rng
+    }
+
+    /// This walk goes there and nowhere else. Call it once `walk` has begun.
+    public func stroll(to x: CGFloat) {
+        targetX = x
+        travelTarget = nil
+    }
+
+    /// Off to its place for whatever it does with the other pet next. Call it while `together` is going on.
+    public func meet(at x: CGFloat, facingRight: Bool, running: Bool) {
+        meeting = (x, facingRight, running)
+        isAtMeeting = false
     }
 
     private func random() -> CGFloat {
@@ -82,6 +98,8 @@ public final class BehaviorExecutor {
         isVisiting = false
         stillSteps = 0
         breather = nil
+        meeting = nil
+        isAtMeeting = false
         // Done floating about: it comes down gently, it isn't being dropped.
         if body.mode == .roaming && b != .chaseMe && b != .ballChase && b != .askCare { body.stopRoaming(gently: true) }
         body.stop()
@@ -181,6 +199,20 @@ public final class BehaviorExecutor {
             return false
         case .goHome:
             return stepHome(body: body, world: world)
+        case .together:
+            guard let m = meeting, !isAtMeeting else {
+                body.stop()
+                return false
+            }
+            let x = body.standingOn?.clampX(m.x) ?? m.x
+            if m.running, abs(x - body.position.x) > 5 {
+                body.walk(direction: x - body.position.x, speed: body.config.runSpeed)
+            } else if m.running || body.walk(to: x, speed: body.config.walkSpeed) {
+                body.stop()
+                body.face(right: m.facingRight)
+                isAtMeeting = true
+            }
+            return false
         case .walk, .fetch:
             if b == .walk, let t = travelTarget {
                 if travel(toward: t, body: body, world: world) { return false }

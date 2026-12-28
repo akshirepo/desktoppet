@@ -16,6 +16,8 @@ public enum AnimState: String, CaseIterable, Codable {
     case happyStanding
     /// Its tricks: each plays once, from and back to the pose it starts in.
     case trickPaw, trickSpin, trickRoll, trickFlip
+    /// With the other pet: facing it, touching noses, passing it the ball, and watching the TV it has put up.
+    case ready, nuzzle, pass, watchAlong
 
     /// The pose a variant belongs to (eatHalf -> eat); itself for everything else.
     public var base: AnimState {
@@ -54,6 +56,13 @@ public struct AnimationSpec: Codable, Equatable {
     public var puffs: PuffSpec?
     /// The TV it's watching.
     public var screen: ScreenSpec?
+    /// Where it touches the other pet's nose, or the ball it passes, on its canvas in pixels from the top-left, and in
+    /// which frames: [first, last], counted from 1.
+    public var meet: [Double]?
+    public var touch: [Int]?
+
+    /// How long after it starts it gets there.
+    public var touchesAfter: TimeInterval { touch?.first.map { Double(max(1, $0) - 1) / max(fps, 1) } ?? 0 }
 
     public init(folder: String, fps: Double, loop: Bool, anchor: [Double], posture: Posture? = nil, reversed: Bool? = nil) {
         self.folder = folder

@@ -359,6 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     pet.ask(for: trick)
                 }
             },
+            together: household.together,
+            playTogether: { [weak self] in self?.household.play($0) },
             stats: { [weak self] in DispatchQueue.main.async { self?.showStats(of: those) } },
             toggleDebug: { [weak self] in self?.household.debug.enabled.toggle() },
             debugOn: household.debug.enabled,

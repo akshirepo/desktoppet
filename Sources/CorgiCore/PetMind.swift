@@ -33,6 +33,10 @@ public final class PetMind {
         public var stayPut = false
         /// Nil on a Mac without one.
         public var battery: Battery?
+        /// The other pet is over at your cursor, or saying something. This one waits for its turn.
+        public var friendHasYou = false
+        /// The other one keeps the focus timer.
+        public var friendFocuses = false
 
         public init() {}
 
@@ -302,6 +306,8 @@ public final class PetMind {
             asking.hold(until: now.addingTimeInterval(min(settleIn, max(0, now.timeIntervalSince(since)))))
             quietSince = nil
         }
+        // Two of them asking one after the other would be a lot.
+        if s.friendHasYou { asking.hold(until: now.addingTimeInterval(4 * 60)) }
         // Talking in a call or watching something full screen, you're here without touching anything.
         guard s.idleSeconds < 5 || s.hush else { return }
         if let moment = Moments.comingBack(after: now.timeIntervalSince(lastHere), lastSeen: lastHere, now: now, calendar: calendar) {
@@ -343,9 +349,9 @@ public final class PetMind {
         var ctx = BrainContext(needs: needs.state, lowThreshold: needs.config.lowThreshold, canHop: s.canHop, atHome: s.atHome,
                                secondsAwayFromHome: s.secondsAwayFromHome, bored: boredom.isBored(needs.state),
                                secondsSinceInteraction: boredom.secondsSinceInteraction, stayPut: s.stayPut,
-                               hush: s.hush || s.talking || isFocusing)
+                               hush: s.hush || s.talking || isFocusing || s.friendFocuses)
         ctx.musicOn = s.musicOn
-        ctx.working = isFocusing
+        ctx.working = isFocusing || s.friendFocuses
         ctx.sleepy = drowsiness.isSleepy
         return ctx
     }
@@ -379,7 +385,7 @@ public final class PetMind {
     }
 
     private static let busyDoing: Set<Behavior> = [.eat, .drink, .bath, .fetch, .ballChase, .greet, .yawn, .dangle, .fall,
-                                                   .chaseMe, .askCare, .beg, .peek, .arrive, .hopToWindow, .trick]
+                                                   .chaseMe, .askCare, .beg, .peek, .arrive, .hopToWindow, .trick, .together]
 
     /// Poses it can look up from to listen to you.
     private static let canListen: Set<Behavior> = [.idle, .sit, .read, .music, .watchTV]
@@ -396,7 +402,13 @@ public final class PetMind {
     }
 
     /// Free to say or ask for something of its own accord.
-    private func isFree(_ s: Senses) -> Bool { isAtEase(s) && !isFocusing }
+    private func isFree(_ s: Senses) -> Bool { isAtEase(s) && !isFocusing && !s.friendFocuses && !s.friendHasYou }
+
+    /// How it is about doing something with the other pet: nothing keeps it from something quiet, or from anything.
+    public func isUpForIt(_ s: Senses) -> (quiet: Bool, lively: Bool) {
+        let quiet = isAtEase(s) && !s.midMove && s.mode == .grounded && welcome == nil && callingOut == nil
+        return (quiet, quiet && isFree(s) && !drowsiness.isSleepy && needs.state.energy > brain.config.bedtimeEnergy)
+    }
 
     /// You put music on: on go its headphones. It nods along for a few minutes, and more often than otherwise for as
     /// long as there's music. When that stops while it's listening, it takes them off.

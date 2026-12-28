@@ -218,6 +218,9 @@ public final class NeedsEngine {
     @discardableResult
     public func catchPet() -> Bool { rateLimitedHappiness(config.catchAmount) }
 
+    /// It had fun with the other pet. No experience for that: you weren't part of it.
+    public func hadFun() { state.happiness = min(100, state.happiness + config.petAmount) }
+
     private func rateLimitedHappiness(_ amount: Double) -> Bool {
         let now = clock.now
         petTimes.removeAll { now.timeIntervalSince($0) >= 60 || $0 > now }

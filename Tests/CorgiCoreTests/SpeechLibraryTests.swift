@@ -54,7 +54,8 @@ final class SpeechLibraryTests: XCTestCase {
         var lib = try SpeechLibrary(data: Data(contentsOf: url), rng: SeededRandom(seed: 1))
         for mood in ["hungry", "affection", "bored", "sleepy", "company", "happy", "dirty", "thirsty", "refreshed",
                      "hello", "morning", "welcomeBack", "late", "batteryLow", "batteryLast", "batteryBack",
-                     "trickDone", "trickWrong", "trickLearned", "trickLater", "trickNew"] {
+                     "trickDone", "trickWrong", "trickLearned", "trickLater", "trickNew",
+                     "friend", "meToo", "tagged"] {
             for pet in Character.allCases {
                 let line = try XCTUnwrap(lib.line(for: mood, pet: pet), "\(mood) \(pet)")
                 XCTAssertFalse(line.text.isEmpty)

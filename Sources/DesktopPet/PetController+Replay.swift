@@ -64,7 +64,7 @@ extension PetController {
         stayUntil = 0
         brain.interrupt(with: .walk, duration: 30)
         beginBehavior(.walk)
-        executor.targetX = floor.clampX(body.position.x) + (floor.minX > body.position.x ? 260 : -260)
+        executor.stroll(to: floor.clampX(body.position.x) + (floor.minX > body.position.x ? 260 : -260))
     }
 
     private func after(_ seconds: Double, _ what: @escaping (PetController) -> Void) {

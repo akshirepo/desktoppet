@@ -141,7 +141,7 @@ extension PetController {
 
     func updateHover(dt: TimeInterval, cursor: CGPoint) {
         let blocked = dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging && body.mode != .peeking)
-            || brain.current.countsAsSleep || brain.current == .yawn || brain.current == .trick
+            || brain.current.countsAsSleep || brain.current == .yawn || isPerforming
             || CACurrentMediaTime() - lastClickPet < hover.repeatEvery
         let hovering = hitRect.contains(cursor) && !isOnTV(cursor)
         if hovering && !blocked { backend.prepare(playback.art(for: [.happy, .wiggle])) }
@@ -156,11 +156,15 @@ extension PetController {
     /// A click that has only just petted it doesn't get in the way of this.
     private var blockedForTickling: Bool {
         dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging) || brain.current.countsAsSleep
-            || brain.current == .trick
+            || isPerforming
     }
+
+    /// Doing a trick, or something with the other pet. It finishes that before it wriggles about being petted.
+    private var isPerforming: Bool { brain.current == .trick || brain.current == .together }
 
     func tickled() {
         mind.gotAttention()
+        household.petted(self)
         _ = needs.pet()
         sounds.play(petSound)
         playback.requestReaction(.wiggle, mode: body.mode)
@@ -191,6 +195,7 @@ extension PetController {
         if peek != nil { return }
         mind.gotAttention()
         if needs.pet() {
+            household.petted(self)
             sounds.play(petSound)
             Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 2)
             playback.requestReaction(.happy, mode: body.mode)
@@ -215,10 +220,10 @@ extension PetController {
         }
         mind.wake()
         if needs.pet() {
+            household.petted(self)
             sounds.play(petSound)
             Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 3)
-            // It finishes its trick first.
-            if brain.current != .trick { playback.requestReaction(.wiggle, mode: body.mode) }
+            if !isPerforming { playback.requestReaction(.wiggle, mode: body.mode) }
             if Int.random(in: 0..<4) == 0, CACurrentMediaTime() - lastLine >= 60 { say(mood: "happy") }
         }
     }

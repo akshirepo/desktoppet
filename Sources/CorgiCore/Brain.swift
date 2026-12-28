@@ -14,6 +14,8 @@ public enum Behavior: String, CaseIterable {
     case arrive
     /// Doing a trick you asked for.
     case trick
+    /// Something the two of them do together. `Duo` says where to be and what to do there.
+    case together
 
     /// Behaviors the brain picks on its own. The rest only happen through `interrupt`.
     public static let autonomous: [Behavior] = [
@@ -28,13 +30,13 @@ public enum Behavior: String, CaseIterable {
     public static let hobbies: Set<Behavior> = [.read, .music, .watchTV, .playBall]
 
     /// Over in a moment. A hobby it was in the middle of goes on afterwards.
-    public static let interludes: Set<Behavior> = [.arrive, .beg, .greet, .askCare, .trick]
+    public static let interludes: Set<Behavior> = [.arrive, .beg, .greet, .askCare, .trick, .together]
 
     /// How hard the behavior works it, for the extra hunger, thirst and energy it costs.
     public var exertion: Exertion {
         switch self {
         case .zoomies, .chaseMe, .ballChase, .fetch, .chaseCursor: return .hard
-        case .walk, .hopToWindow, .goHome, .playBall, .greet, .askCare, .arrive, .trick: return .light
+        case .walk, .hopToWindow, .goHome, .playBall, .greet, .askCare, .arrive, .trick, .together: return .light
         default: return .rest
         }
     }

@@ -94,13 +94,7 @@ extension PetController {
         b.step(dt: dt)
         if b.popped {
             sounds.play(.ballPop)
-            if let node = ballNode, let scene = node.parent {
-                let pop: SKNode = Doodles.texture("starburst").map { SKSpriteNode(texture: $0, size: CGSize(width: 30, height: 30)) }
-                    ?? { let l = SKLabelNode(text: "💥"); l.fontSize = 22; return l }()
-                pop.position = node.position
-                scene.addChild(pop)
-                pop.run(.sequence([.fadeOut(withDuration: 0.6), .removeFromParent()]))
-            }
+            ballNode.map(Effects.pop)
             endBall()
             return
         }

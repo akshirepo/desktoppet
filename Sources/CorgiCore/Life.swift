@@ -131,6 +131,8 @@ public final class Life {
     public private(set) var noticed: String?
     /// You're saying something.
     public var isListening = false
+    /// It's about to do something at a word, so it stays on the first picture until then.
+    public var holdsStill = false
 
     public init(_ spec: LifeSpec, rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
         self.spec = spec
@@ -195,6 +197,7 @@ public final class Life {
     }
 
     private func following(_ isReady: (String) -> Bool) -> Beat {
+        if holdsStill { return .rest(0.05) }
         if case .listen(let part) = last, part != .end { return .listen(isListening ? .held : .end) }
         if isWanted, isReady(Self.listen) { return .listen(.start) }
         let rest = LifeSpec.range(spec.rest).flatMap { $0.upperBound > 0 ? $0 : nil }

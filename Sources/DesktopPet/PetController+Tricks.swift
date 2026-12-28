@@ -54,6 +54,7 @@ extension PetController {
             say(mood: "trickWrong")
             return
         }
+        household.did(attempt.trick, self)
         sounds.play(.happy)
         Effects.floatDoodle("sparkles", fallback: "✨", on: backend.node, height: backend.size.height, count: 3)
         if attempt.isMastered {

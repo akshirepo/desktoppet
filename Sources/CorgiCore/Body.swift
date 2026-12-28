@@ -85,6 +85,20 @@ public final class Body {
         if direction != 0 { facingRight = direction > 0 }
     }
 
+    /// Walks to exactly `x`, slowing down as it gets there. True once it stands on it.
+    public func walk(to x: CGFloat, speed: CGFloat) -> Bool {
+        guard mode == .grounded else { return false }
+        let dx = x - position.x
+        if abs(dx) < 0.6 {
+            position.x = x
+            walkVelocity = 0
+            groundSpeed = 0
+            return true
+        }
+        walk(direction: dx, speed: min(speed, max(20, abs(dx) * (config.walkEase ?? 12) * 0.6)))
+        return false
+    }
+
     public func stop() { walkVelocity = 0 }
 
     public func face(right: Bool) { facingRight = right }

@@ -62,6 +62,10 @@ final class PetController {
     var lastClick: CFTimeInterval = 0
     /// When the trick it's doing first showed.
     var trickSince: CFTimeInterval?
+    /// With the other pet (see `Duo`): how it stands there, what comes next, and whether that's the other one's TV.
+    var stagePose: AnimState?
+    var nextPose: AnimState?
+    private(set) var sharesTV = false
     /// Debug: until then a replay plays as if you were at the Mac, so it doesn't doze off halfway.
     var pretendHereUntil: CFTimeInterval = 0
     private var nextZzz: CFTimeInterval = 0
@@ -227,6 +231,9 @@ final class PetController {
 
     func beginBehavior(_ b: Behavior) {
         playback.cancelReaction()
+        stagePose = nil
+        if nextPose != nil { getSet(for: nil) }
+        sharesTV = b == .watchTV && household.sharesTV(self)
         if b.countsAsSleep && !needs.state.isAsleep { sounds.play(.snore) }
         // Ignored: a little tear, then back to what it was doing. It leaves you alone for longer after each time.
         ignoredFloat = mind.began(b)
@@ -400,6 +407,10 @@ final class PetController {
                                             maxJumpAcross: body.config.maxJumpAcross).isEmpty
         s.onItsWay = brain.current == .askCare && !executor.isVisiting
         s.stayPut = now < stayUntil
+        if let friend = household.friend(of: self) {
+            s.friendHasYou = friend.brain.current == .askCare || friend.visibleBubble() != nil
+            s.friendFocuses = friend.mind.isFocusing
+        }
         return s
     }
 
