@@ -39,6 +39,39 @@ final class BehaviorExecutorTests: XCTestCase {
         XCTAssertEqual(body.position.x, target, accuracy: 4)
     }
 
+    /// The other pet's nose is a few points away, so a walk there has to end right on the spot.
+    func testItGoesToItsPlaceWithTheOtherPetAndTurnsRound() {
+        for (running, slack) in [(false, 0.0), (true, 6.0)] {
+            let ex = BehaviorExecutor(rng: SeededRandom(seed: 3))
+            let body = groundedBody(x: 200)
+            ex.begin(.together, body: body, world: world, cursor: .zero)
+            ex.meet(at: 431.5, facingRight: false, running: running)
+            XCTAssertFalse(run(ex, .together, body, seconds: 0.5), "the director says when it's over")
+            XCTAssertFalse(ex.isAtMeeting)
+            XCTAssertTrue(body.facingRight)
+            _ = run(ex, .together, body, seconds: 8)
+            XCTAssertTrue(ex.isAtMeeting)
+            XCTAssertEqual(body.position.x, 431.5, accuracy: slack + 0.001)
+            XCTAssertFalse(body.facingRight)
+            XCTAssertFalse(body.isMoving)
+            // And it's off again for the next one.
+            ex.meet(at: 300, facingRight: true, running: running)
+            XCTAssertFalse(ex.isAtMeeting)
+            _ = run(ex, .together, body, seconds: 8)
+            XCTAssertEqual(body.position.x, 300, accuracy: slack + 0.001)
+            XCTAssertTrue(body.facingRight)
+        }
+    }
+
+    func testAStrollGoesWhereItWasTold() {
+        let ex = BehaviorExecutor(rng: SeededRandom(seed: 3))
+        let body = groundedBody(x: 200)
+        ex.begin(.walk, body: body, world: world, cursor: .zero)
+        ex.stroll(to: 340)
+        XCTAssertTrue(run(ex, .walk, body, seconds: 30))
+        XCTAssertEqual(body.position.x, 340, accuracy: 4)
+    }
+
     func testChaseRunsTowardCursorOnSameSegment() {
         let ex = BehaviorExecutor(rng: SeededRandom(seed: 1))
         let body = groundedBody(x: 100)

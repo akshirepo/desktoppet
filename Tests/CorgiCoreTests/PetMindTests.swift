@@ -63,6 +63,35 @@ final class PetMindTests: XCTestCase {
         }
     }
 
+    /// One of them is with you already, so the other waits its turn.
+    func testItWaitsWhileTheOtherPetHasYou() {
+        let m = mind { $0.hunger = 10 }
+        senses.friendHasYou = true
+        XCTAssertFalse(run(m, 60).contains(.begin(.askCare)))
+        XCTAssertFalse(m.isUpForIt(senses).lively)
+        senses.friendHasYou = false
+        XCTAssertFalse(run(m, 3 * 60).contains(.begin(.askCare)))
+        XCTAssertTrue(run(m, 15 * 60).contains(.begin(.askCare)))
+    }
+
+    /// Your focus timer runs with the other one. This one leaves you alone as well.
+    func testTheOtherPetsFocusTimerKeepsThisOneQuietToo() {
+        let m = mind { $0.hunger = 10 }
+        senses.friendFocuses = true
+        XCTAssertTrue(m.isUpForIt(senses).quiet)
+        XCTAssertFalse(m.isUpForIt(senses).lively)
+        XCTAssertFalse(run(m, 20 * 60).contains(.begin(.askCare)))
+    }
+
+    func testItOnlyPlaysWithTheOtherPetWhenItFeelsLikeIt() {
+        XCTAssertTrue(mind().isUpForIt(senses).lively)
+        let tired = mind { $0.energy = 5 }.isUpForIt(senses)
+        XCTAssertTrue(tired.quiet)
+        XCTAssertFalse(tired.lively)
+        senses.inCall = true
+        XCTAssertFalse(mind().isUpForIt(senses).lively)
+    }
+
     func testAnsweringGivesTheNeedAndIsNotIgnoring() {
         let m = mind { $0.thirst = 10 }
         run(m, 3)

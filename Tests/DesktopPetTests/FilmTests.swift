@@ -72,6 +72,16 @@ final class FilmTests: XCTestCase {
                 set.walk(-1, speed: 240, 1)
                 set.pose(.idle, 1)
             }),
+            ("tricks", { set in
+                for trick in Trick.allCases {
+                    let start: AnimState = trick == .paw ? .sit : .idle
+                    set.pose(start, 0.7)
+                    set.pose(trick.state, 2.9)
+                    set.pose(start, 0.6)
+                }
+            }),
+            ("ready", { $0.pose(.idle, 0.5); $0.pose(.ready, 24); $0.pose(.idle, 1) }),
+            ("along", { $0.pose(.sit, 0.7); $0.pose(.watchAlong, 14); $0.pose(.sit, 1) }),
             ("turnBack", { $0.pose(.idle, 1); $0.pose(.back, 14); $0.pose(.idle, 1.5) }),
             ("catch", { set in
                 set.body.startRoaming()
@@ -170,7 +180,7 @@ private final class Stage {
         config.turnEase = 7
         config.roamEase = 6
         body = Body(position: CGPoint(x: 300, y: 0), config: config)
-        camera = try Camera(node: backend.node, folder: folder)
+        camera = try Camera(nodes: [backend.node], folder: folder)
         while body.mode != .grounded { body.step(dt: Self.dt, world: world) }
         floor = body.position.y
     }
@@ -286,7 +296,7 @@ private final class Stage {
     }
 }
 
-private final class Camera {
+final class Camera {
     private let folder: URL
     private let renderer: SKRenderer
     private let device: MTLDevice
@@ -295,19 +305,21 @@ private final class Camera {
     private var count = 0
     private var time: TimeInterval = 1
 
-    init(node: SKNode, folder: URL) throws {
+    let scene: SKScene
+
+    init(nodes: [SKNode], folder: URL) throws {
         self.folder = folder
         try? FileManager.default.removeItem(at: folder)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
         queue = try XCTUnwrap(device.makeCommandQueue())
         renderer = SKRenderer(device: device)
-        let scene = SKScene(size: size)
+        scene = SKScene(size: size)
         let floor = SKSpriteNode(color: NSColor(white: 0.62, alpha: 1), size: CGSize(width: size.width, height: 24))
         floor.position = CGPoint(x: size.width / 2, y: 12)
         floor.zPosition = -10
         scene.addChild(floor)
-        scene.addChild(node)
+        nodes.forEach(scene.addChild)
         pane.zPosition = -9
         scene.addChild(pane)
         renderer.scene = scene

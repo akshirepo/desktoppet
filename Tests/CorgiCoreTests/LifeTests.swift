@@ -41,6 +41,17 @@ final class LifeTests: XCTestCase {
         }
     }
 
+    /// The other pet is about to pass the ball: no breath or blink gets in the way, and afterwards it carries on.
+    func testItHoldsStillForTheOtherPet() {
+        let life = Life(spec, rng: SeededRandom(seed: 4))
+        _ = play(life, for: 10)
+        life.holdsStill = true
+        life.want("blink")
+        XCTAssertTrue(play(life, for: 60).allSatisfy { $0.beat == .rest(0.05) })
+        life.holdsStill = false
+        XCTAssertTrue(play(life, for: 10).contains { $0.beat == .round })
+    }
+
     func testRoundsVaryALittle() {
         let life = Life(spec, rng: SeededRandom(seed: 1))
         let lengths = (0..<50).map { _ in life.round(of: breath).duration }

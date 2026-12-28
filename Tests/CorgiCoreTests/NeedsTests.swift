@@ -24,6 +24,15 @@ final class NeedsTests: XCTestCase {
         XCTAssertEqual(engine.state.cleanliness, 67, accuracy: 0.001)
     }
 
+    func testFunWithTheOtherPetMakesItHappyButTeachesItNothing() {
+        let engine = makeEngine(FakeClock())
+        engine.hadFun()
+        XCTAssertGreaterThan(engine.state.happiness, 70)
+        XCTAssertEqual(engine.state.careXP, 0)
+        for _ in 0..<50 { engine.hadFun() }
+        XCTAssertEqual(engine.state.happiness, 100)
+    }
+
     func testEnergyRisesWhileAsleepAndCapsAt100() {
         let clock = FakeClock()
         var s = NeedsState.fresh(at: clock.now)

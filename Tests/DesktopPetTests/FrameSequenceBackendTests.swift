@@ -136,8 +136,6 @@ final class FrameSequenceBackendTests: XCTestCase {
         }
     }
 
-    /// Frames are kept in memory cut down to the manifest's crop box. Drawn, they must be pixel for pixel where the
-    /// full canvas would put them, and the pose must measure the same.
     /// The cursor goes from one side of it to the other while it asks for water: the bowl stays where it is.
     func testTheWaterBowlDoesNotChangeSides() throws {
         let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/SheepPack"))
@@ -157,6 +155,42 @@ final class FrameSequenceBackendTests: XCTestCase {
         backend.setFacing(right: true)
         driver.advance(0.1)
         XCTAssertGreaterThan(backend.spriteNode.xScale, 0)
+    }
+
+    /// Face to face with the other pet: both touch the same spot, wait for each other and turn round as they're drawn.
+    func testBothPetsHaveWhatItTakesToPlayTogether() throws {
+        for pack in ["CorgiPack", "SheepPack"] {
+            let backend = try FrameSequenceBackend(packURL: root.appendingPathComponent("Assets/Packs/" + pack))
+            let driver = Ticker(backend: backend)
+            for state in [AnimState.nuzzle, .pass] {
+                let meeting = try XCTUnwrap(backend.meeting(in: state), "\(pack) \(state)")
+                XCTAssertGreaterThan(meeting.at.x, 0)
+                XCTAssertGreaterThan(meeting.after, 0)
+            }
+            XCTAssertNil(backend.meeting(in: .idle))
+
+            let art: [Art] = [.state(.ready)], asked = Date()
+            while !backend.prepare(art), Date().timeIntervalSince(asked) < 10 { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+            backend.play(.ready)
+            driver.advance(1)
+            XCTAssertFalse(backend.isWaiting, "\(pack) breathes while nobody waits for it")
+            backend.holdStill(true)
+            driver.advance(3)
+            XCTAssertTrue(backend.isWaiting, pack)
+            backend.holdStill(false)
+            XCTAssertFalse(backend.isWaiting, pack)
+
+            driver.advance(1)
+            backend.setFacing(right: true)
+            var widths: [CGFloat] = []
+            for _ in 0..<120 {
+                backend.setFacing(right: false, animated: true, dt: 1.0 / 60)
+                driver.advance(1.0 / 60)
+                widths.append(backend.spriteNode.xScale)
+            }
+            XCTAssertGreaterThan(widths.map(abs).min() ?? 0, 0.9, "\(pack) goes flat like a card")
+            XCTAssertLessThan(try XCTUnwrap(widths.last), 0)
+        }
     }
 
     func testBothPetsGetUpFromHoldingTheBallToKickIt() throws {
@@ -183,6 +217,8 @@ final class FrameSequenceBackendTests: XCTestCase {
         XCTAssertTrue(backend.drawsBall)
     }
 
+    /// Frames are kept in memory cut down to the manifest's crop box. Drawn, they must be pixel for pixel where the
+    /// full canvas would put them, and the pose must measure the same.
     func testCroppedFramesDrawExactlyLikeTheFullCanvas() throws {
         for packName in ["CorgiPack", "SheepPack"] {
             let pack = root.appendingPathComponent("Assets/Packs/" + packName)
