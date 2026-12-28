@@ -128,7 +128,7 @@ extension PetController {
                 beginBehavior(.fall)
             }
         } else if let press = pressPoint {
-            if isOnTV(press) { zap() } else { pet() }
+            if isOnTV(press) { zap() } else { clicked() }
         }
     }
 }

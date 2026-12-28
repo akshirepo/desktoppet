@@ -139,8 +139,9 @@ final class FrameSequenceBackend: AnimationBackend {
         for (key, spec) in manifest.turns ?? [:] {
             if let state = AnimState(rawValue: key) { turns[state] = clip(spec, for: "turn \(key)") }
         }
-        let grips: Set<AnimState> = [.clingSit, .clingHang, .clingPeek, .clingLeft, .clingRight]
-        for (state, pose) in poses where !grips.contains(state) {
+        // Those that reach out beyond where it lives: over a window's edge, or up into the air for a moment.
+        let outside: Set<AnimState> = [.clingSit, .clingHang, .clingPeek, .clingLeft, .clingRight, .trickFlip]
+        for (state, pose) in poses where !outside.contains(state) {
             // A pose is measured by its whole canvas, whatever part of it is kept in memory.
             let bounds = pose.canvasBounds
             let mirrored = CGRect(x: -bounds.maxX, y: bounds.minY, width: bounds.width, height: bounds.height)
@@ -295,6 +296,8 @@ final class FrameSequenceBackend: AnimationBackend {
     }
 
     func timeToCycleBoundary(parts: Int) -> TimeInterval? { player.timeToBreak(parts: parts) }
+
+    var isPlayedOut: Bool { !player.isLooping && player.progress >= 1 }
 
     func notice(_ toward: Toward) { pose.flatMap { lives[$0] }?.notice(toward) }
 

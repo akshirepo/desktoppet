@@ -48,6 +48,7 @@ extension PetController {
             playback.requestReaction(.happy, mode: body.mode)
             say(SpeechLibrary.Line(text: Moments.text(level: level), bubble: .speech, icon: "sparkles"))
             hearts(3)
+            if let trick = Trick.allCases.first(where: { $0.level == level }) { say(mood: "trickNew", ["trick": trick.verb], delay: 3.2) }
         case .newYear(let year):
             sounds.play(.happy)
             if let line = speech?.line(for: "newYear", pet: character)?.filled(["year": String(year)]) { say(line, delay: 0.8) }
@@ -147,8 +148,8 @@ extension PetController {
 
     /// A line from the given mood, if the bundled messages have one.
     @discardableResult
-    func say(mood: String, delay: TimeInterval = 0) -> Bool {
-        guard let line = speech?.line(for: mood, pet: character) else { return false }
+    func say(mood: String, _ values: [String: String] = [:], delay: TimeInterval = 0) -> Bool {
+        guard let line = speech?.line(for: mood, pet: character)?.filled(values) else { return false }
         return say(line, delay: delay, need: SpeechLibrary.need(forCategory: mood))
     }
 

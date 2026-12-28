@@ -14,6 +14,8 @@ public enum AnimState: String, CaseIterable, Codable {
     case peekEdge, holdEdge
     /// Being petted on its feet, for a pet whose `happy` is a sitting one.
     case happyStanding
+    /// Its tricks: each plays once, from and back to the pose it starts in.
+    case trickPaw, trickSpin, trickRoll, trickFlip
 
     /// The pose a variant belongs to (eatHalf -> eat); itself for everything else.
     public var base: AnimState {

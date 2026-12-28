@@ -87,6 +87,7 @@ extension PetController {
         if (body.mode == .grounded || body.mode == .roaming), brain.current == .askCare && !body.isMoving {
             state = mind.askingFor == .thirst ? .thirsty : .beg   // asking nicely
         }
+        if body.mode == .grounded, !body.isMoving, brain.current == .trick, let attempt = mind.attempt { state = attempt.pose }
         // All the way over, not only once it's there. On its feet it walks over first, though: happy is a pose.
         // It can't yawn and fly, so that waits until it's there.
         if body.mode == .grounded || body.mode == .roaming, let face = mind.face,

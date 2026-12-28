@@ -60,6 +60,8 @@ public struct NeedsState: Codable, Equatable {
     public var celebratedDays: Int?
     /// The last New Year it wished you.
     public var celebratedYear: Int?
+    /// How often it has tried each trick, by its name.
+    public var tricks: [String: Int] = [:]
 
     public static func fresh(at date: Date) -> NeedsState {
         NeedsState(hunger: 70, happiness: 70, energy: 70, cleanliness: 70, thirst: 70,
@@ -80,7 +82,7 @@ public struct NeedsState: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case hunger, happiness, energy, cleanliness, thirst, isAsleep, careXP, lastSaved, firstMet, celebratedLevel, celebratedDays, celebratedYear
+        case hunger, happiness, energy, cleanliness, thirst, isAsleep, careXP, lastSaved, firstMet, celebratedLevel, celebratedDays, celebratedYear, tricks
     }
 
     /// Saves from before thirst existed load with thirst at 70.
@@ -98,6 +100,7 @@ public struct NeedsState: Codable, Equatable {
         celebratedLevel = try c.decodeIfPresent(Int.self, forKey: .celebratedLevel)
         celebratedDays = try c.decodeIfPresent(Int.self, forKey: .celebratedDays)
         celebratedYear = try c.decodeIfPresent(Int.self, forKey: .celebratedYear)
+        tricks = try c.decodeIfPresent([String: Int].self, forKey: .tricks) ?? [:]
     }
 
     public subscript(need: Need) -> Double {
@@ -222,6 +225,22 @@ public final class NeedsEngine {
         petTimes.append(now)
         restore(.happiness, by: amount)
         return true
+    }
+
+    // MARK: Tricks
+
+    public func tries(of trick: Trick) -> Int { state.tricks[trick.rawValue] ?? 0 }
+    private var wrongInARow = 0
+
+    /// Has a go at it, `luck` from 0 to 1. The more it practises the more often it goes right, and it's as pleased with
+    /// one that does as with a pet.
+    func attempt(_ trick: Trick, luck: Double) -> Bool {
+        let tries = tries(of: trick)
+        state.tricks[trick.rawValue] = tries + 1
+        let works = luck < Trick.chance(tries: tries) || wrongInARow >= Trick.mostWrong
+        wrongInARow = works ? 0 : wrongInARow + 1
+        if works { pet() }
+        return works
     }
 
     public func setAsleep(_ asleep: Bool) {

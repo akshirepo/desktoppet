@@ -350,6 +350,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.keepFocus()
             },
             nap: each { $0.nap() },
+            tricks: Trick.allCases.map { trick in
+                (trick, those.filter { $0.needs.level >= trick.level }.map { $0.needs.tries(of: trick) }.max())
+            },
+            askForTrick: { trick in
+                for pet in pets {
+                    pet.mind.wake()
+                    pet.ask(for: trick)
+                }
+            },
             stats: { [weak self] in DispatchQueue.main.async { self?.showStats(of: those) } },
             toggleDebug: { [weak self] in self?.household.debug.enabled.toggle() },
             debugOn: household.debug.enabled,

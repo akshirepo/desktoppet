@@ -141,7 +141,7 @@ extension PetController {
 
     func updateHover(dt: TimeInterval, cursor: CGPoint) {
         let blocked = dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging && body.mode != .peeking)
-            || brain.current.countsAsSleep || brain.current == .yawn
+            || brain.current.countsAsSleep || brain.current == .yawn || brain.current == .trick
             || CACurrentMediaTime() - lastClickPet < hover.repeatEvery
         let hovering = hitRect.contains(cursor) && !isOnTV(cursor)
         if hovering && !blocked { backend.prepare(playback.art(for: [.happy, .wiggle])) }
@@ -156,6 +156,7 @@ extension PetController {
     /// A click that has only just petted it doesn't get in the way of this.
     private var blockedForTickling: Bool {
         dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging) || brain.current.countsAsSleep
+            || brain.current == .trick
     }
 
     func tickled() {
@@ -216,7 +217,8 @@ extension PetController {
         if needs.pet() {
             sounds.play(petSound)
             Effects.floatDoodle("heart", fallback: "❤️", on: backend.node, height: backend.size.height, count: 3)
-            playback.requestReaction(.wiggle, mode: body.mode)
+            // It finishes its trick first.
+            if brain.current != .trick { playback.requestReaction(.wiggle, mode: body.mode) }
             if Int.random(in: 0..<4) == 0, CACurrentMediaTime() - lastLine >= 60 { say(mood: "happy") }
         }
     }

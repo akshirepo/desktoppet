@@ -7,7 +7,7 @@ extension PetController {
     /// Debug (SIGUSR2): "peek" puts it down at an outer screen edge, "cross" walks it over to the next display,
     /// "check" checks for updates without the dialog, "ending", "ended" and "back" are the three visits about a sign-in,
     /// "tv" is a bit of television with a change of channel, "fling" throws it across the screen, "fetch" throws its ball
-    /// twice, "tickle" tickles it, "focus" is the end of a focus session, "talk" is you dictating for eight seconds, "lowbattery"
+    /// twice, "tickle" tickles it, "paw", "spin", "roll" and "flip" ask for that trick, "focus" is the end of a focus session, "talk" is you dictating for eight seconds, "lowbattery"
     /// and "lastbattery" are a battery that needs charging and, half a minute later, is, "music" and "newyear" speak for
     /// themselves, anything else is a care visit.
     func replay(_ what: String) {
@@ -22,6 +22,9 @@ extension PetController {
         case "fling": replayFling()
         case "fetch": replayFetch()
         case "tickle": tickled()
+        case "paw", "spin", "roll", "flip":
+            mind.wake()
+            Trick(rawValue: what).map { ask(for: $0) }
         case "focus": replayVisit(.focusDone(minutes: 25))
         case "talk": ears.pretend(mic: true, for: 8)
         case "music": ears.pretend(music: true, for: 25)

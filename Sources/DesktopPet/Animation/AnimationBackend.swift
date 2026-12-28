@@ -27,6 +27,8 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     var pace: Double { get set }
     /// Moves everything on by `dt`: the frames, and the weight of `body` behind them.
     func advance(dt: TimeInterval, body: Body)
+    /// What's on plays once, and has: it stays on its last picture.
+    var isPlayedOut: Bool { get }
     /// The cursor came by on that side.
     func notice(_ toward: Toward)
     /// You're talking: it looks up and listens until you're done, if its pose has a way to.

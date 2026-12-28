@@ -56,6 +56,12 @@ final class PetController {
     /// Your hand, while you have the pet or the ball in it.
     var hand = HandSpeed()
     var tickle = Tickle()
+    var signs = HandSigns()
+    /// Clicks in a row, and when the last one was.
+    var clicks = 0
+    var lastClick: CFTimeInterval = 0
+    /// When the trick it's doing first showed.
+    var trickSince: CFTimeInterval?
     /// Debug: until then a replay plays as if you were at the Mac, so it doesn't doze off halfway.
     var pretendHereUntil: CFTimeInterval = 0
     private var nextZzz: CFTimeInterval = 0
@@ -283,6 +289,7 @@ final class PetController {
         executor.leash = now < stayUntil ? (center: stayX, radius: 300) : nil
         for event in mind.update(dt: dt, senses(at: now)) { perform(event) }
         updateHover(dt: dt, cursor: cursor)
+        watchHand(cursor, now: now)
         updateVisit(now: now)
         stepBall(dt: dt)
         if playback.holdsGroundedMotion(in: body.mode) {
@@ -327,6 +334,7 @@ final class PetController {
         // is now, so a change of animation shows on both displays in the same frame.
         updateAnimation()
         followBath()
+        followTrick(now: now)
         // Cling sprites are drawn for their side already, so they are never mirrored.
         backend.setFacing(right: body.mode == .clinging ? true : body.facingRight,
                           animated: body.mode == .grounded || body.mode == .roaming, dt: dt)
@@ -372,7 +380,7 @@ final class PetController {
     /// It can turn up on any display from one moment to the next.
     var isAnywhere: Bool { ball != nil || body.mode == .held }
 
-    private func senses(at now: CFTimeInterval) -> PetMind.Senses {
+    func senses(at now: CFTimeInterval) -> PetMind.Senses {
         var s = PetMind.Senses()
         s.idleSeconds = now < pretendHereUntil ? 0 : household.lookout.latest.idleSeconds
         s.fullScreen = fullScreen

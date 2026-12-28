@@ -31,6 +31,9 @@ struct PetMenuActions {
     var startFocus: (Int) -> Void
     var stopFocus: () -> Void
     var nap: () -> Void
+    /// What it can do, how often it has tried, and nil for what it's too young for.
+    var tricks: [(trick: Trick, tries: Int?)]
+    var askForTrick: (Trick) -> Void
     var stats: () -> Void
     var toggleDebug: () -> Void
     var debugOn: Bool
@@ -89,6 +92,7 @@ enum PetMenu {
         menu.addItem(chase)
         menu.addItem(ClosureMenuItem("Bath", icon: "affection", handler: a.bath))
         menu.addItem(ClosureMenuItem("Nap", icon: "sleep", handler: a.nap))
+        menu.addItem(tricksItem(a))
         menu.addItem(.separator())
         menu.addItem(focusItem(a))
         menu.addItem(ClosureMenuItem("Stats…", icon: "settings", handler: a.stats))
@@ -140,6 +144,25 @@ enum PetMenu {
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.image = Doodles.menuIcon("quit")
         menu.addItem(quit)
+    }
+
+    /// Each trick with the sign for it and how well it knows it. Pick one and it has a go.
+    private static func tricksItem(_ a: PetMenuActions) -> NSMenuItem {
+        let item = NSMenuItem(title: "Tricks", action: nil, keyEquivalent: "")
+        item.image = NSImage(systemSymbolName: "star", accessibilityDescription: "Tricks")
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for (trick, tries) in a.tricks {
+            let it = ClosureMenuItem(trick.name) { a.askForTrick(trick) }
+            if #available(macOS 14.4, *) { it.subtitle = trick.sign } else { it.toolTip = trick.sign }
+            it.isEnabled = tries != nil
+            let stars = tries.map { Trick.stars(tries: $0) } ?? 0
+            it.badge = NSMenuItemBadge(string: tries == nil ? "Level \(trick.level)"
+                : String(repeating: "★", count: stars) + String(repeating: "☆", count: 3 - stars))
+            menu.addItem(it)
+        }
+        item.submenu = menu
+        return item
     }
 
     private static func focusItem(_ a: PetMenuActions) -> NSMenuItem {

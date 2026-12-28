@@ -700,6 +700,95 @@
         "Mmm, fresh power.",
         "Wide awake again ♡"
       ]
+    },
+    {
+      "id": "trickDone",
+      "label": "A trick goes right",
+      "icon": "sparkles",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Ta-da!",
+        "Did you see that?",
+        "Treat? Treat!"
+      ],
+      "sheep": [
+        "Ta-da ♡",
+        "How was that?",
+        "Was that good?"
+      ]
+    },
+    {
+      "id": "trickWrong",
+      "label": "A trick goes wrong",
+      "icon": "ellipsis",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Wait… not that one?",
+        "Was that it?",
+        "Hm. Again?"
+      ],
+      "sheep": [
+        "Oh. Not that one?",
+        "Was that right?",
+        "Let me try again?"
+      ]
+    },
+    {
+      "id": "trickLearned",
+      "label": "It has mastered a trick",
+      "icon": "hearts",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "I know it by heart now!",
+        "Nailed it! Every time!"
+      ],
+      "sheep": [
+        "I know it by heart now ♡",
+        "I can do it every time ♡"
+      ]
+    },
+    {
+      "id": "trickLater",
+      "label": "It's too young for a trick",
+      "icon": "star",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Ooh! At level {level}, okay?",
+        "Too hard. At level {level}!"
+      ],
+      "sheep": [
+        "Maybe at level {level}…",
+        "I'll learn it at level {level}"
+      ]
+    },
+    {
+      "id": "trickNew",
+      "label": "It can learn a new trick",
+      "icon": "star",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Teach me to {trick}!",
+        "I can {trick} now! Maybe!"
+      ],
+      "sheep": [
+        "Teach me to {trick}?",
+        "Can I learn to {trick}?"
+      ]
     }
   ]
 }

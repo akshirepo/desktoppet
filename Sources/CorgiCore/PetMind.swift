@@ -175,10 +175,38 @@ public final class PetMind {
         return need
     }
 
+    /// A trick it's doing, or trying to.
+    public struct Attempt: Equatable {
+        public let trick: Trick
+        public let works: Bool
+        /// That was the last bit of practice it needed.
+        public let isMastered: Bool
+        public var pose: AnimState { works ? trick.state : trick.muddle }
+    }
+    public private(set) var attempt: Attempt?
+
+    public enum TrickAnswer: Equatable {
+        case tries(Event)
+        /// It has to grow into this one.
+        case tooYoung(level: Int)
+        case busy
+    }
+
+    /// You asked for a trick. It gets up from its book for it and goes back to that afterwards.
+    public func asked(for trick: Trick, _ s: Senses, luck: Double = .random(in: 0..<1)) -> TrickAnswer {
+        guard isAtEase(s), s.mode == .grounded, brain.current != .trick else { return .busy }
+        gotAttention()
+        guard needs.level >= trick.level else { return .tooYoung(level: trick.level) }
+        let works = needs.attempt(trick, luck: luck)
+        attempt = Attempt(trick: trick, works: works, isMastered: works && needs.tries(of: trick) == Trick.mastered)
+        return .tries(interrupt(.trick, for: 20))
+    }
+
     /// Call whenever a behavior starts, however it came about. True when that ends a visit you ignored: nothing
     /// you did since it came over had to do with it.
     public func began(_ b: Behavior) -> Bool {
         if needs.state.isAsleep != b.countsAsSleep { needs.setAsleep(b.countsAsSleep) }
+        if b != .trick { attempt = nil }
         guard b != .askCare, errand != nil else { return false }
         let asked = askingFor != nil
         errand = nil
@@ -351,7 +379,7 @@ public final class PetMind {
     }
 
     private static let busyDoing: Set<Behavior> = [.eat, .drink, .bath, .fetch, .ballChase, .greet, .yawn, .dangle, .fall,
-                                                   .chaseMe, .askCare, .beg, .peek, .arrive, .hopToWindow]
+                                                   .chaseMe, .askCare, .beg, .peek, .arrive, .hopToWindow, .trick]
 
     /// Poses it can look up from to listen to you.
     private static let canListen: Set<Behavior> = [.idle, .sit, .read, .music, .watchTV]

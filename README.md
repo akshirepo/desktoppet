@@ -29,6 +29,11 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
 - **Tickle it:** rub the cursor quickly back and forth over it.
 - **Throw it:** let go of it while your hand is moving. It flies off, bounces off the sides of the screen and lands on its wool. Hold still before you let go and you just put it down.
 - **Play fetch:** pick **Play Ball**, grab the ball out of the air and throw it. The pet runs after it, brings it back and holds it out for another go. Leave it hanging there and it plays by itself.
+- **Teach it tricks:** each has a sign you give with the mouse. It gets them wrong at first and better every time; after a dozen tries it knows one by heart. **Tricks** in the menu lists them, with stars for how well it knows each.
+  - *give a paw:* double-click it
+  - *spin*, from level 2: circle once around it with the cursor
+  - *roll over*, from level 4: go over its head to the other side and back
+  - *backflip*, from level 7: go from the pet straight up past its head, twice, fast
 - **Change the channel:** click its TV. See [below](#whats-on-tv) for putting your own shows on.
 - **Pick it up:** drag it anywhere. Drop it next to a window and it holds on:
   - just above a window's top edge: sits on the edge with its legs dangling
@@ -61,6 +66,7 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
 Click the menu bar icon (its face, with its eyes closed while it sleeps) or right-click the pet:
 
 - **Feed, Water, Play Ball, Chase Me, Bath, Nap**
+- **Tricks:** what it can do, the sign for each, and how good it is at it
 - **Focus Timer:** 15, 25 or 50 minutes, and **Stop** while it runs
 - **Stats:** need levels and how long you've been together
 - **Rename:** give the current pet a name
