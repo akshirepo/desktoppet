@@ -17,6 +17,9 @@ public enum Character: String, Codable, CaseIterable {
         }
     }
 
+    /// The one to keep it company.
+    public var friend: Character { self == .corgi ? .sheep : .corgi }
+
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         self = Character(rawValue: raw) ?? .corgi
@@ -32,7 +35,10 @@ public struct PetProfile: Codable, Equatable {
     /// Pets that have already been asked for a name.
     public private(set) var askedNames: Set<String> = []
     public var soundsOn: Bool
+    /// The pet that's out. With both of them out, the one that leads: it's the one that tells you things.
     public var character: Character
+    /// The other one is out as well.
+    public var both = false
     /// Start the app when you log in. Re-applied on every launch so rebuilt or moved apps stay registered.
     public var launchAtLogin = false
     /// Now and then, come to the cursor and ask for food, a bath, play or a nap when a need is low.
@@ -54,24 +60,38 @@ public struct PetProfile: Codable, Equatable {
 
     public static let `default` = PetProfile()
 
-    /// The current pet's name.
-    public var name: String {
-        get { names[character.rawValue] ?? character.displayName }
-        set { names[character.rawValue] = newValue }
+    /// The pets on your screen, the leading one first.
+    public var out: [Character] {
+        get { both ? [character, character.friend] : [character] }
+        set {
+            guard let first = newValue.first else { return }
+            character = first
+            both = newValue.count > 1
+        }
     }
 
-    /// Whether the current pet has been asked for a name yet.
+    public func name(of pet: Character) -> String { names[pet.rawValue] ?? pet.displayName }
+
+    /// Whether you've been asked to name that pet yet.
+    public func askedForName(of pet: Character) -> Bool { askedNames.contains(pet.rawValue) }
+    public mutating func askedForName(of pet: Character, _ asked: Bool) {
+        if asked { askedNames.insert(pet.rawValue) } else { askedNames.remove(pet.rawValue) }
+    }
+
+    /// The leading pet's.
+    public var name: String { name(of: character) }
     public var askedForName: Bool {
-        get { askedNames.contains(character.rawValue) }
-        set { if newValue { askedNames.insert(character.rawValue) } else { askedNames.remove(character.rawValue) } }
+        get { askedForName(of: character) }
+        set { askedForName(of: character, newValue) }
     }
 
-    private enum CodingKeys: String, CodingKey { case names, askedNames, soundsOn, character, launchAtLogin, askForCare, signInReminder, bubbles, focus, name, askedForName }
+    private enum CodingKeys: String, CodingKey { case names, askedNames, soundsOn, character, both, launchAtLogin, askForCare, signInReminder, bubbles, focus, name, askedForName }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         soundsOn = try c.decodeIfPresent(Bool.self, forKey: .soundsOn) ?? false
         character = (try? c.decodeIfPresent(Character.self, forKey: .character)) ?? .corgi
+        both = (try? c.decodeIfPresent(Bool.self, forKey: .both)) ?? false
         launchAtLogin = (try? c.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
         askForCare = (try? c.decodeIfPresent(Bool.self, forKey: .askForCare)) ?? true
         signInReminder = (try? c.decodeIfPresent(Bool.self, forKey: .signInReminder)) ?? true
@@ -96,14 +116,13 @@ public struct PetProfile: Codable, Equatable {
         try c.encode(askedNames.sorted(), forKey: .askedNames)
         try c.encode(soundsOn, forKey: .soundsOn)
         try c.encode(character, forKey: .character)
+        try c.encode(both, forKey: .both)
         try c.encode(launchAtLogin, forKey: .launchAtLogin)
         try c.encode(askForCare, forKey: .askForCare)
         try c.encode(signInReminder, forKey: .signInReminder)
         try c.encode(bubbles, forKey: .bubbles)
         try c.encodeIfPresent(focus, forKey: .focus)
     }
-
-    public var packFolderName: String { character.packFolderName }
 
     /// Trims whitespace and caps at 20 characters. Empty input keeps `old`.
     public static func sanitizedName(_ input: String, keeping old: String) -> String {
@@ -112,11 +131,9 @@ public struct PetProfile: Codable, Equatable {
         return capped.isEmpty ? old : capped
     }
 
-    public mutating func rename(to input: String) {
-        name = PetProfile.sanitizedName(input, keeping: name)
+    public mutating func rename(_ pet: Character, to input: String) {
+        names[pet.rawValue] = PetProfile.sanitizedName(input, keeping: name(of: pet))
     }
-
-    public func statsTitle(level: Int) -> String { "\(name) · Level \(level)" }
 }
 
 public final class ProfileStore {

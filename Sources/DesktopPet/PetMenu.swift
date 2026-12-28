@@ -18,6 +18,8 @@ final class ClosureMenuItem: NSMenuItem {
 }
 
 struct PetMenuActions {
+    /// Whose menu it is, when there's more than one it could be.
+    var title: String?
     var feed: () -> Void
     var water: () -> Void
     var play: () -> Void
@@ -34,7 +36,7 @@ struct PetMenuActions {
     var debugOn: Bool
     var toggleLogin: () -> Void
     var loginOn: Bool
-    var rename: () -> Void
+    var renames: [(title: String, action: () -> Void)]
     var toggleSounds: () -> Void
     var soundsOn: Bool
     var toggleAskForCare: () -> Void
@@ -45,9 +47,10 @@ struct PetMenuActions {
     var signInOn: Bool
     var bubbles: BubbleStyle
     var setBubbles: (BubbleStyle) -> Void
-    var character: Character
-    var characterAvailable: (Character) -> Bool
-    var setCharacter: (Character) -> Void
+    /// The pets on the screen, the leading one first.
+    var out: [Character]
+    var canBeOut: ([Character]) -> Bool
+    var setOut: ([Character]) -> Void
     var update: Updater.State
     var showUpdate: () -> Void
     var restartUpdated: () -> Void
@@ -77,6 +80,7 @@ enum PetMenu {
         case .installed:
             addUpdateItem("Restart to Finish the Update", symbol: "arrow.clockwise.circle.fill", to: menu, handler: a.restartUpdated)
         }
+        if let title = a.title { menu.addItem(.sectionHeader(title: title)) }
         menu.addItem(ClosureMenuItem("Feed", icon: "feed", handler: a.feed))
         menu.addItem(ClosureMenuItem("Water", icon: "water", handler: a.water))
         menu.addItem(ClosureMenuItem("Play Ball", icon: "play", handler: a.play))
@@ -88,15 +92,15 @@ enum PetMenu {
         menu.addItem(.separator())
         menu.addItem(focusItem(a))
         menu.addItem(ClosureMenuItem("Stats…", icon: "settings", handler: a.stats))
-        menu.addItem(ClosureMenuItem("Rename…", handler: a.rename))
+        for rename in a.renames { menu.addItem(ClosureMenuItem(rename.title, handler: rename.action)) }
         let chars = NSMenuItem(title: "Character", action: nil, keyEquivalent: "")
         let charMenu = NSMenu()
         charMenu.autoenablesItems = false
-        for c in Character.allCases {
-            let item = ClosureMenuItem(c.displayName) { a.setCharacter(c) }
-            item.image = Doodles.face(sheep: c == .sheep)
-            item.state = c == a.character ? .on : .off
-            item.isEnabled = a.characterAvailable(c)
+        for choice in Character.allCases.map({ [$0] }) + [[a.out[0], a.out[0].friend]] {
+            let item = ClosureMenuItem(choice.count == 1 ? choice[0].displayName : "Both") { a.setOut(choice) }
+            item.image = choice.count == 1 ? Doodles.face(sheep: choice[0] == .sheep) : nil
+            item.state = choice == a.out ? .on : .off
+            item.isEnabled = a.canBeOut(choice)
             charMenu.addItem(item)
         }
         chars.submenu = charMenu

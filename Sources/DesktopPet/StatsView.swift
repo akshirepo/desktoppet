@@ -3,12 +3,24 @@ import CorgiCore
 import SwiftUI
 
 struct StatsView: View {
-    let state: NeedsState
-    let title: String
+    struct Pet {
+        let name: String
+        let level: Int
+        let state: NeedsState
+    }
+    let pets: [Pet]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline)
+        HStack(alignment: .top, spacing: 24) {
+            ForEach(pets.indices, id: \.self) { column(pets[$0]) }
+        }
+        .padding(16)
+    }
+
+    private func column(_ pet: Pet) -> some View {
+        let state = pet.state
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("\(pet.name) · Level \(pet.level)").font(.headline)
             bar("feed", "🍖", "Hunger", state.hunger)
             bar("hydration", "💧", "Thirst", state.thirst)
             bar("affection", "❤️", "Happiness", state.happiness)
@@ -18,8 +30,7 @@ struct StatsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
-        .padding(16)
-        .frame(width: 240)
+        .frame(width: 208)
     }
 
     private func bar(_ icon: String, _ fallback: String, _ label: String, _ value: Double) -> some View {

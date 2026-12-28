@@ -3,7 +3,7 @@ import AppKit
 import CorgiCore
 
 /// Picking it up, putting it down, clicking.
-extension PetController: SceneInputHandler {
+extension PetController {
     func mouseDown(at global: CGPoint) {
         if isOnBall(global) {
             takeBall(at: global)
@@ -46,7 +46,7 @@ extension PetController: SceneInputHandler {
         }
         if dragging {
             body.moveHeld(to: CGPoint(x: global.x, y: global.y - backend.size.height * 0.8))
-            refreshScreenBounds()
+            household.refreshScreenBounds()
             clampBody()
             prepareToLetGo(at: global)
         }
@@ -130,10 +130,6 @@ extension PetController: SceneInputHandler {
         } else if let press = pressPoint {
             if isOnTV(press) { zap() } else { pet() }
         }
-    }
-
-    func rightMouseDown(_ event: NSEvent, in view: NSView) {
-        onRightClick?(event, view)
     }
 }
 #endif

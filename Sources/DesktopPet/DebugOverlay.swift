@@ -10,9 +10,9 @@ final class DebugOverlay {
     }
     private var nodes: [SKNode] = []
 
-    func update(world: World, hitRect: CGRect, behavior: Behavior, overlays: OverlayManager) {
+    func update(pets: [PetController], overlays: OverlayManager) {
         clear()
-        guard enabled else { return }
+        guard enabled, let world = pets.first?.world else { return }
         for overlay in overlays.overlays {
             let origin = overlay.frame.origin
             let root = SKNode()
@@ -26,14 +26,17 @@ final class DebugOverlay {
                 line.lineWidth = 2
                 root.addChild(line)
             }
-            let box = SKShapeNode(rect: hitRect.offsetBy(dx: -origin.x, dy: -origin.y))
-            box.strokeColor = .systemRed
-            root.addChild(box)
-            let label = SKLabelNode(text: behavior.rawValue)
-            label.fontSize = 12
-            label.fontColor = .systemRed
-            label.position = CGPoint(x: hitRect.midX - origin.x, y: hitRect.maxY - origin.y + 4)
-            root.addChild(label)
+            for pet in pets {
+                let hit = pet.hitRect.offsetBy(dx: -origin.x, dy: -origin.y)
+                let box = SKShapeNode(rect: hit)
+                box.strokeColor = .systemRed
+                root.addChild(box)
+                let label = SKLabelNode(text: pet.brain.current.rawValue)
+                label.fontSize = 12
+                label.fontColor = .systemRed
+                label.position = CGPoint(x: hit.midX, y: hit.maxY + 4)
+                root.addChild(label)
+            }
             overlay.scene.addChild(root)
             nodes.append(root)
         }

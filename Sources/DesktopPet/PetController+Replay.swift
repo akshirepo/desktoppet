@@ -14,7 +14,6 @@ extension PetController {
         switch what {
         case "peek": replayPeek()
         case "cross": replayCross()
-        case "check": onCheckForUpdates?()
         case "ending": replaySignIn(.soon)
         case "ended": replaySignIn(.over)
         case "back": replaySignIn(.back)

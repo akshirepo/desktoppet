@@ -3,17 +3,22 @@ import AppKit
 import CorgiCore
 import SpriteKit
 
+/// One pet: what it senses, what its mind makes of that, and how it looks doing it.
 final class PetController {
+    /// Where it lives: what it shares with the other one.
+    unowned let household: Household
+    var overlays: OverlayManager { household.overlays }
+    var ears: SoundWatch { household.ears }
+    /// What it's drawn on.
+    let layer: PetLayer
     /// What it feels, wants and decides. Everything here only senses for it and acts on what it says.
     let mind: PetMind
     var needs: NeedsEngine { mind.needs }
     var brain: Brain { mind.brain }
     let executor = BehaviorExecutor()
     let world: World
-    private let lookout = Lookout()
     let body: Body
     let backend: AnimationBackend
-    let overlays: OverlayManager
 
     let playback: AnimationPlayback
     var saidRefreshed = false
@@ -24,8 +29,6 @@ final class PetController {
     /// Hiding behind a screen edge after being dropped next to it.
     var peek: EdgePeekSession?
 
-    /// Each display's current Space, to tell which way a switch went (`Spaces`).
-    private var spaces: [String: Int] = [:]
     /// The display it's running in on after a Space switch, while it's still past the edge.
     var enteringScreen: Int?
 
@@ -35,9 +38,6 @@ final class PetController {
     private var wasFloatingDown = false
     var pressTime: CFTimeInterval = 0
     var lastDropLook: CFTimeInterval = 0
-    /// Debug: runs "Check for Updates" with its answer going to the log and no dialog.
-    var onCheckForUpdates: (() -> Void)?
-    private let recorder = FrameRecorder()
     /// The current click started on a bubble, so its release isn't a pet.
     var bubbleTapped = false
 
@@ -46,12 +46,6 @@ final class PetController {
     /// When the eating or drinking loop first showed, and when that meal ends.
     var mealStart: CFTimeInterval?
     var mealEnd: CFTimeInterval = 0
-    private var timer: Timer?
-    private var timerFPS = 0
-    private var worldTimer: Timer?
-    private var lastTick = CACurrentMediaTime()
-    private lazy var freezeWatch = FreezeWatch.ifAskedFor()
-    var onRightClick: ((NSEvent, NSView) -> Void)?
     var pressPoint: CGPoint?
     var dragging = false
     var chaseMe = false
@@ -64,23 +58,18 @@ final class PetController {
     var tickle = Tickle()
     /// Debug: until then a replay plays as if you were at the Mac, so it doesn't doze off halfway.
     var pretendHereUntil: CFTimeInterval = 0
-    let debug = DebugOverlay()
-    private var paused = false
-    private var screenLocked = false
-    private var screensAsleep = false
     private var nextZzz: CFTimeInterval = 0
     private var lastSweat: CFTimeInterval = 0
-    let home = HomeTracker(clock: SystemClock())
+    let home: HomeTracker
     let hover = HoverPet()
     private var glance = Glance()
-    let ears = SoundWatch()
     private var isListening = false
     private var fullScreen = false
     var lastClickPet: CFTimeInterval = 0
     /// What to call the sign-in it keeps an eye on. Nil when none is set up.
     var signInName: String?
     let sounds = SoundPlayer()
-    var petSound: SoundPlayer.Effect = .petCorgi
+    var petSound: SoundPlayer.Effect { character == .sheep ? .petSheep : .petCorgi }
     var bubbleStyle = BubbleStyle()
     private var snoreTick = false
     var stepElapsed: TimeInterval = 0
@@ -88,7 +77,7 @@ final class PetController {
     var speech: SpeechLibrary? = Resources.url("Bubbles/messages.json")
         .flatMap { try? Data(contentsOf: $0) }
         .flatMap { try? SpeechLibrary(data: $0) }
-    var character: Character = .corgi
+    let character: Character
     var sadVariant = 0
     var lastLine: CFTimeInterval = -100
     /// What it says on this visit, and when it last said it.
@@ -97,25 +86,30 @@ final class PetController {
     /// What that was about. It can change while it's there: you signed in, say.
     var visitErrand: PetMind.Errand?
 
-    init(needs: NeedsEngine, backend: AnimationBackend) {
+    init(_ character: Character, needs: NeedsEngine, backend: AnimationBackend, in household: Household) {
+        self.character = character
+        self.household = household
         mind = PetMind(needs: needs)
         self.backend = backend
         playback = AnimationPlayback(backend: backend, graph: TransitionGraph(postures: backend.postures, bridges: backend.bridgeNames,
                                                                               direct: backend.directPairs))
-        overlays = OverlayManager(corgiNode: backend.node)
+        layer = household.overlays.add(backend.node)
         playback.trace = { TransitionLog.append($0) }
         let frames = NSScreen.screens.map(\.visibleFrame)
-        world = World(provider: lookout, screens: frames, bodyBounds: backend.movementBounds)
+        world = World(provider: household.lookout, screens: frames, bodyBounds: backend.movementBounds)
         world.setScreens(frames, fullFrames: NSScreen.screens.map(\.frame))
         displayScales = Self.physicalScales()
         let vf = HomeTracker.cornerScreenIndex(frames).map { frames[$0] } ?? .zero
-        let initial = CGPoint(x: vf.maxX - 80, y: vf.maxY - 100)
+        var place = HomeConfig()
+        // The second one lives next door.
+        if !household.pets.isEmpty { place.insetFromRight += 260 }
+        home = HomeTracker(clock: SystemClock(), config: place)
+        let initial = CGPoint(x: vf.maxX - place.insetFromRight, y: vf.maxY - 100)
         var motion = BodyConfig()
         motion.walkEase = 12             // eases into a walk and glides to a stop instead of snapping
         motion.turnEase = 7
         motion.roamEase = 6
         body = Body(position: nearestPoint(to: initial, in: world.movementScreens), config: motion)
-        overlays.input = self
         updateHome()
         executor.onBallCaught = { [weak self] in self?.ballCaught() }
         executor.onBallOffered = { [weak self] in self?.offerBall() }
@@ -142,89 +136,16 @@ final class PetController {
 
     var lastSizeLog: CFTimeInterval = 0
 
-    func start() {
-        watchWorld()
-        NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.lookAround() }
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.screensChanged() }
-        recorder.listen()
-        recorder.onReplay = { [weak self] in self?.replay($0) }
-        lookout.desktops { [weak self] in self?.spaces = $0 }
-        NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            self?.lookout.desktops { self?.spaceChanged(to: $0) }
-        }
-        ears.start()
-        setRate(30)
-        let distributed = DistributedNotificationCenter.default()
-        distributed.addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in
-            self?.screenLocked = true
-            self?.updatePaused()
-        }
-        distributed.addObserver(forName: NSNotification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
-            self?.screenLocked = false
-            self?.updatePaused()
-        }
-        let ws = NSWorkspace.shared.notificationCenter
-        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.screensAsleep = true
-            self?.updatePaused()
-        }
-        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.screensAsleep = false
-            self?.updatePaused()
-        }
+    /// It goes away. Nothing of it stays on the screen.
+    func leave() {
+        if peek != nil { endPeek(reason: "going away") }
+        endBall()
+        household.overlays.remove(layer)
     }
 
-    /// Stays paused until the screen is both unlocked and awake.
-    private func updatePaused() {
-        setPaused(screenLocked || screensAsleep)
-    }
+    func setPaused(_ paused: Bool) { mind.isPaused = paused }
 
-    func setPaused(_ paused: Bool) {
-        guard paused != self.paused else { return }
-        self.paused = paused
-        mind.isPaused = paused
-        overlays.setPaused(paused)
-        if paused {
-            timer?.invalidate()
-            timer = nil
-            timerFPS = 0
-            worldTimer?.invalidate()
-            freezeWatch?.pause()
-        } else {
-            lastTick = CACurrentMediaTime()
-            setRate(30)
-            watchWorld()
-        }
-    }
-
-    /// Looks around twice a second, starting now.
-    private func watchWorld() {
-        worldTimer?.invalidate()
-        worldTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.lookAround() }
-        lookAround()
-    }
-
-    private func setRate(_ fps: Int) {
-        // Which displays are busy changes as the pet moves, so the overlays are told every time.
-        overlays.setFPS(fps, everywhere: ball != nil || debug.enabled || body.mode == .held)
-        guard fps != timerFPS else { return }
-        timerFPS = fps
-        timer?.invalidate()
-        let t = Timer(timeInterval: 1.0 / Double(fps), repeats: true) { [weak self] _ in self?.tick() }
-        RunLoop.main.add(t, forMode: .common)
-        timer = t
-    }
-
-    /// The Dock can change the visible area without changing a screen's physical frame.
-    func refreshScreenBounds() {
-        let frames = TransitionLog.timed("the screens") { NSScreen.screens.map(\.visibleFrame) }
-        guard frames != world.screens else { return }
+    func setScreens(_ frames: [CGRect]) {
         if peek != nil { endPeek(reason: "screens changed") }
         world.setScreens(frames, fullFrames: NSScreen.screens.map(\.frame))
         displayScales = Self.physicalScales()
@@ -237,13 +158,8 @@ final class PetController {
         if body.keepOnScreen(world, gripBounds: grip) == .startedFalling { fell() }
     }
 
-    private func lookAround() {
-        lookout.look { [weak self] in self?.worldSeen() }
-    }
-
     /// Takes in what the lookout saw: a window it's on may have moved or closed.
-    private func worldSeen() {
-        refreshScreenBounds()
+    func worldSeen() {
         let update = world.refresh()
         if body.mode == .clinging {
             if body.followCling(world) == .startedFalling { fell() }
@@ -256,29 +172,31 @@ final class PetController {
     }
 
     func screensChanged() {
-        if overlays.overlays.map(\.frame) != NSScreen.screens.map(\.frame) {
-            overlays.rebuild()
-            overlays.setPaused(paused)
-            if timerFPS > 0 { overlays.setFPS(timerFPS, everywhere: true) }
-        }
-        refreshScreenBounds()
         clampBody()
-        overlays.place(globalFeet: body.position)
-        overlays.mirror(backend.spriteNode, globalFeet: body.position, scale: drawScale)
+        draw()
+    }
+
+    /// Puts it where it is, with a copy on every display it reaches across onto.
+    private func draw() {
+        if let i = enteringScreen {
+            // Still past the edge: drawn only on its own display, which hides the part not in yet.
+            layer.place(globalFeet: body.position, screen: i)
+            layer.hideMirrors()
+        } else {
+            layer.place(globalFeet: body.position)
+            layer.mirror(backend.spriteNode, globalFeet: body.position, scale: drawScale)
+        }
     }
 
     /// Switched to another Space (a three-finger swipe, Ctrl-arrow, Mission Control). The overlay is on every Space,
     /// so instead of just being there it runs in from the side the old Space slid off to.
-    private func spaceChanged(to now: [String: Int]) {
-        let before = spaces
-        spaces = now
-        defer { lookAround() }
+    func spaceChanged(from before: [String: Int], to spaces: [String: Int]) {
         guard let i = world.display(at: body.position), NSScreen.screens.indices.contains(i),
               let floor = world.ground(of: i) else { return }
         let key = Spaces.key(of: NSScreen.screens[i], in: spaces)
         let step = key.flatMap { k in before[k].flatMap { b in spaces[k].map { $0 - b } } }
         let busy: Set<Behavior> = [.eat, .drink, .bath, .greet, .dangle, .fall, .cling, .peek, .chaseMe, .askCare, .ballChase]
-        guard !paused, !dragging, pressPoint == nil, peek == nil, ball == nil, body.mode == .grounded,
+        guard !dragging, pressPoint == nil, peek == nil, ball == nil, body.mode == .grounded,
               !brain.current.countsAsSleep, !busy.contains(brain.current) else { return }
         let b = backend.bounds(for: .run)
         guard let plan = SpaceArrival.plan(step: step, screen: world.screens[i], floor: floor, feetX: body.position.x,
@@ -351,22 +269,15 @@ final class PetController {
         brain.finishCurrent()
     }
 
-    func tick() {
-        let now = CACurrentMediaTime()
-        let gap = now - lastTick
-        let dt = min(gap, 0.1)
-        lastTick = now
-        freezeWatch?.tick()
-        // A tick that came late is a visible hitch (decoding an animation's frames, say).
-        if timerFPS > 0, gap > 2.5 / Double(timerFPS), gap < 5 {
-            TransitionLog.append("slow tick \(Int(gap * 1000))ms at \(timerFPS)fps state=\(playback.currentState?.rawValue ?? "nil") "
-                + "target=\(playback.transitionTarget?.rawValue ?? "-") behavior=\(brain.current.rawValue)")
-        }
-        refreshScreenBounds()
+    /// What it's up to, for the log.
+    var doing: String {
+        "state=\(playback.currentState?.rawValue ?? "nil") target=\(playback.transitionTarget?.rawValue ?? "-") behavior=\(brain.current.rawValue)"
+    }
+
+    func step(dt: TimeInterval, now: CFTimeInterval, cursor: CGPoint) {
         clampBody()
         playback.advance(dt: dt, mode: body.mode)
 
-        let cursor = NSEvent.mouseLocation
         letGoIfYouHave(now: now, cursor: cursor)
         home.observe(body.position)
         executor.leash = now < stayUntil ? (center: stayX, radius: 300) : nil
@@ -428,14 +339,7 @@ final class PetController {
         // On its way out of a loop the legs keep their pace, so it leaves on the footfall it was going to.
         if playback.transitionTarget == nil { backend.pace = pace }
         backend.advance(dt: dt, body: body)
-        if let i = enteringScreen {
-            // Still past the edge: drawn only on its own display, which hides the part not in yet.
-            overlays.place(globalFeet: body.position, screen: i)
-            overlays.hideMirrors()
-        } else {
-            overlays.place(globalFeet: body.position)
-            overlays.mirror(backend.spriteNode, globalFeet: body.position, scale: drawScale)
-        }
+        draw()
         if brain.current.countsAsSleep && now > nextZzz {
             nextZzz = now + .random(in: 1.7...2.9)
             snoreTick.toggle()
@@ -448,22 +352,29 @@ final class PetController {
             Effects.floatDoodle("sweat-drops", fallback: "💦", on: backend.node, height: backend.size.height * 0.9)
         }
         stepCaughtBall(dt: dt)
-        recorder.capture(node: backend.node, mirror: overlays.visibleMirror, global: body.position,
-                         info: "\(playback.currentState?.rawValue ?? "nil")\t\(playback.transitionTarget?.rawValue ?? "-")\t"
-                             + "\(brain.current.rawValue)\t\(body.mode)\t\(body.facingRight ? "R" : "L")\t\(timerFPS)"
-                             + "\t\(String(format: "%.1f", hitRect.minX))\t\(String(format: "%.1f", hitRect.maxX))"
-                             + "\t\(String(format: "%.1f,%.1f", hitRect.minY, hitRect.maxY))\t\(String(format: "%.3f", drawScale))"
-                             + "\t\(overlays.debugState())")
-        debug.update(world: world, hitRect: hitRect, behavior: brain.current, overlays: overlays)
-        let overBubble = visibleBubble()?.rect.contains(cursor) ?? false
-        overlays.setClickThrough(!(body.mode == .held || hitRect.contains(cursor) || overBubble || holdsBall || isOnBall(cursor)))
-        // The art plays at about 24 fps, so the screen never drops below 30; moving gets 60 so it glides.
-        setRate(body.isMoving || body.mode == .held || ball != nil ? 60 : 30)
     }
+
+    /// For the debug recorder.
+    func debugState(fps: Int) -> String {
+        "\(playback.currentState?.rawValue ?? "nil")\t\(playback.transitionTarget?.rawValue ?? "-")\t"
+            + "\(brain.current.rawValue)\t\(body.mode)\t\(body.facingRight ? "R" : "L")\t\(fps)"
+            + "\t\(String(format: "%.1f", hitRect.minX))\t\(String(format: "%.1f", hitRect.maxX))"
+            + "\t\(String(format: "%.1f,%.1f", hitRect.minY, hitRect.maxY))\t\(String(format: "%.3f", drawScale))"
+    }
+
+    /// The cursor is on it or on something of its: a click there is for this pet.
+    func wantsMouse(at p: CGPoint) -> Bool {
+        body.mode == .held || holdsBall || hitRect.contains(p) || isOnBall(p) || visibleBubble()?.rect.contains(p) ?? false
+    }
+
+    /// It, or its ball, is on the move.
+    var isGliding: Bool { body.isMoving || isAnywhere }
+    /// It can turn up on any display from one moment to the next.
+    var isAnywhere: Bool { ball != nil || body.mode == .held }
 
     private func senses(at now: CFTimeInterval) -> PetMind.Senses {
         var s = PetMind.Senses()
-        s.idleSeconds = now < pretendHereUntil ? 0 : lookout.latest.idleSeconds
+        s.idleSeconds = now < pretendHereUntil ? 0 : household.lookout.latest.idleSeconds
         s.fullScreen = fullScreen
         s.inCall = ears.inCall
         s.talking = ears.isTalking
@@ -484,12 +395,10 @@ final class PetController {
     }
 
     func applyProfile(_ profile: PetProfile) {
-        character = profile.character
         mind.asksForCare = profile.askForCare
         mind.remindsOfSignIn = profile.signInReminder
         sounds.enabled = profile.soundsOn
         bubbleStyle = profile.bubbles
-        petSound = profile.character == .sheep ? .petSheep : .petCorgi
     }
 }
 #endif

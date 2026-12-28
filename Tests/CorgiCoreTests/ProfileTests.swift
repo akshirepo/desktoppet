@@ -26,7 +26,7 @@ final class ProfileTests: XCTestCase {
         XCTAssertEqual(Character.allCases, [.corgi, .sheep])
         XCTAssertEqual(Character.allCases.map(\.displayName), ["Corgi", "Sheep"])
         XCTAssertEqual(Character.allCases.map(\.packFolderName), ["CorgiPack", "SheepPack"])
-        XCTAssertEqual(PetProfile(character: .sheep).packFolderName, "SheepPack")
+        XCTAssertEqual(PetProfile(character: .sheep).out, [.sheep])
     }
 
     func testOldFilesWithRemovedSettingsStillLoad() throws {
@@ -44,11 +44,11 @@ final class ProfileTests: XCTestCase {
 
     func testEachCharacterHasItsOwnName() {
         var p = PetProfile()
-        p.rename(to: "Biscuit")
+        p.rename(p.character, to: "Biscuit")
         XCTAssertEqual(p.name, "Biscuit")
         p.character = .sheep
         XCTAssertEqual(p.name, "Sheep")              // its own default
-        p.rename(to: "Wooly")
+        p.rename(p.character, to: "Wooly")
         p.character = .corgi
         XCTAssertEqual(p.name, "Biscuit")
         p.character = .sheep
@@ -77,9 +77,9 @@ final class ProfileTests: XCTestCase {
 
     func testPerCharacterNamesRoundTrip() throws {
         var p = PetProfile()
-        p.rename(to: "Biscuit"); p.askedForName = true
+        p.rename(p.character, to: "Biscuit"); p.askedForName = true
         p.character = .sheep
-        p.rename(to: "Wooly")
+        p.rename(p.character, to: "Wooly")
         let back = try JSONDecoder().decode(PetProfile.self, from: JSONEncoder().encode(p))
         XCTAssertEqual(back, p)
         XCTAssertEqual(back.name, "Wooly")
@@ -128,14 +128,31 @@ final class ProfileTests: XCTestCase {
 
     func testRenameUsesSanitizing() {
         var p = PetProfile()
-        p.rename(to: "  Waffles  ")
+        p.rename(p.character, to: "  Waffles  ")
         XCTAssertEqual(p.name, "Waffles")
-        p.rename(to: " ")
+        p.rename(p.character, to: " ")
         XCTAssertEqual(p.name, "Waffles")
     }
 
-    func testStatsTitle() {
-        XCTAssertEqual(PetProfile(name: "Mochi").statsTitle(level: 3), "Mochi · Level 3")
+    func testBothPetsCanBeOut() throws {
+        var p = PetProfile(name: "Mochi", character: .sheep)
+        XCTAssertEqual(p.out, [.sheep])
+        p.out = [.sheep, .corgi]
+        XCTAssertTrue(p.both)
+        XCTAssertEqual(p.name, "Mochi", "the sheep leads")
+        p.rename(.corgi, to: "Biscuit")
+        XCTAssertEqual(p.name, "Mochi")
+        XCTAssertEqual(p.name(of: .corgi), "Biscuit")
+        XCTAssertEqual(try JSONDecoder().decode(PetProfile.self, from: JSONEncoder().encode(p)), p)
+        p.out = [.corgi]
+        XCTAssertEqual(p.out, [.corgi])
+        XCTAssertFalse(p.both)
+        p.out = []
+        XCTAssertEqual(p.out, [.corgi], "there's always one")
+    }
+
+    func testAProfileFromBeforeHasOnePetOut() throws {
+        XCTAssertEqual(try JSONDecoder().decode(PetProfile.self, from: Data(#"{"character":"sheep"}"#.utf8)).out, [.sheep])
     }
 
     func testDecodedNameIsSanitized() throws {

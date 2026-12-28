@@ -5,13 +5,13 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem!
-    /// The active pet's own save file (needs, level, together-since).
-    private(set) var store: StateStore!
-    var needs: NeedsEngine!
     let profileStore = ProfileStore(directory: StateStore.defaultDirectory)
     var profile = PetProfile()
-    var controller: PetController!
-    var awaySeconds: TimeInterval = 0
+    let household = Household()
+    /// The pets that are out, the leading one first.
+    private(set) var residents: [Resident] = []
+    /// The one that tells you things: an update, your sign-in, the focus timer.
+    var lead: PetController { residents[0].pet }
     private var saveTimer: Timer?
     private var signInTimer: Timer?
     private var popover: NSPopover?
@@ -21,52 +21,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         StateStore.migrateAppFolder()          // settings from when the app was called DesktopCorgi
         profile = profileStore.load()
         StateStore.migrateLegacy(in: StateStore.defaultDirectory, to: profile.character)
-        store = StateStore(directory: StateStore.defaultDirectory, character: profile.character)
-        var loaded: NeedsState?
-        do {
-            loaded = try store.load()
-        } catch {
-            NSLog("DesktopPet: state file was corrupt, starting fresh: \(error)")
-        }
-        needs = NeedsEngine(state: loaded ?? .fresh(at: Date()), clock: SystemClock())
-        if loaded != nil { awaySeconds = needs.catchUpOffline() }
-
         installEditMenu()
-        controller = PetController(needs: needs, backend: makeBackend())
-        controller.applyProfile(profile)
-        controller.mind.launched(after: awaySeconds)
-        if let focus = profile.focus { _ = controller.mind.startFocus(focus, settles: false) }
-        controller.start()
+        bringOut(profile.out)
+        household.start()
         if profile.launchAtLogin {
             LoginItem.apply(true)
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { LoginItem.askForApprovalIfNeeded() }
         }
-        if !profile.askedForName {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-                guard let self else { return }
-                self.profile.askedForName = true
-                self.saveProfile()
-                self.promptRename(firstTime: true)
-            }
-        }
-
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
-        controller.onRightClick = { [weak self] event, view in
-            guard let self else { return }
+        household.onRightClick = { [weak self] pet, event, view in
+            guard let self, let clicked = self.residents.first(where: { $0.pet === pet }) else { return }
             let popup = NSMenu()
-            PetMenu.populate(popup, self.makeMenuActions())
+            PetMenu.populate(popup, self.makeMenuActions(for: [clicked]))
             NSMenu.popUpContextMenu(popup, with: event, for: view)
         }
 
         updater.onChange = { [weak self] in self?.showBadges() }
-        updater.onFound = { [weak self] _ in self?.controller.announce("I have an update! It's in my menu") }
+        updater.onFound = { [weak self] _ in self?.lead.announce("I have an update! It's in my menu") }
         updater.start()
-        controller.onCheckForUpdates = { [weak self] in self?.checkForUpdates(quietly: true) }
+        household.onCheckForUpdates = { [weak self] in self?.checkForUpdates(quietly: true) }
         if CommandLine.arguments.contains(Self.updatedFlag) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.controller.announce("All updated!") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.lead.announce("All updated!") }
         }
         // `DesktopPet --update-now`: check straight away and install what's found, without the dialog.
         if CommandLine.arguments.contains("--update-now") {
@@ -85,54 +63,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                          userInfo: nil, repeats: true)
     }
 
-    /// A pack in ~/Library/Application Support/DesktopPet overrides the art bundled in the app.
-    static func packURL(for profile: PetProfile) -> URL {
-        let custom = StateStore.defaultDirectory.appendingPathComponent(profile.packFolderName)
-        if FileManager.default.fileExists(atPath: custom.appendingPathComponent("manifest.json").path) { return custom }
-        return Resources.url("Packs/\(profile.packFolderName)") ?? custom
-    }
-
-    static func packExists(for profile: PetProfile) -> Bool {
-        FileManager.default.fileExists(atPath: packURL(for: profile).appendingPathComponent("manifest.json").path)
-    }
-
-    static func canUse(_ profile: PetProfile) -> Bool { packExists(for: profile) }
-
-    /// The chosen pet's art, falling back to the bundled corgi if a custom pack is broken.
-    func makeBackend() -> AnimationBackend {
-        for candidate in [profile, PetProfile(character: .corgi)] {
-            do {
-                return try FrameSequenceBackend(packURL: Self.packURL(for: candidate),
-                                                shows: StateStore.defaultDirectory.appendingPathComponent("TV"))
-            } catch {
-                NSLog("DesktopPet: could not load \(candidate.packFolderName): \(error)")
-            }
-        }
-        fatalError("DesktopPet: no pet art found; build the app with scripts/bundle.sh so the packs are included")
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
         save()
     }
 
     @objc private func saveTimerFired() { save() }
 
-    func save() {
-        needs.markSaved()
-        do { try store.save(needs.state) } catch { NSLog("DesktopPet: save failed: \(error)") }
-    }
+    func save() { residents.forEach { $0.save() } }
 
     func saveProfile() {
         do { try profileStore.save(profile) } catch { NSLog("DesktopPet: profile save failed: \(error)") }
     }
 
-    /// The backend is fixed for the life of the controller, so a new character saves and relaunches the app.
-    func switchCharacter(to character: Character) {
-        var next = profile
-        next.character = character
-        guard character != profile.character, Self.canUse(next) else { return }
-        updateProfile { $0.character = character }
-        relaunch()
+    /// Puts these pets on the screen, the leading one first, and the others away.
+    func bringOut(_ characters: [Character]) {
+        let before = residents
+        residents = characters.map { c in before.first { $0.character == c } ?? Resident(c, in: household) }
+        for old in before where !residents.contains(where: { $0 === old }) {
+            old.save()
+            household.remove(old.pet)
+        }
+        for new in residents where !before.contains(where: { $0 === new }) {
+            new.pet.applyProfile(profile)
+            new.pet.mind.launched(after: new.awaySeconds)
+            household.add(new.pet)
+            askForName(of: new.character)
+        }
+        household.lead(with: lead)
+        if let focus = profile.focus, lead.mind.focus == nil { _ = lead.mind.startFocus(focus, settles: false) }
+    }
+
+    /// The first time a pet is out, once you've had a moment to look at it.
+    private func askForName(of character: Character) {
+        guard !profile.askedForName(of: character) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, self.profile.out.contains(character), !self.profile.askedForName(of: character) else { return }
+            self.updateProfile { $0.askedForName(of: character, true) }
+            self.promptRename(character, firstTime: true)
+        }
+    }
+
+    /// Which pets are out, from the menu.
+    func setOut(_ characters: [Character]) {
+        guard characters != profile.out, characters.allSatisfy(Resident.hasArt) else { return }
+        updateProfile { $0.out = characters }
+        bringOut(characters)
+        faceAsleep = nil
+        checkSignIn()
     }
 
     private func relaunch(arguments: [String] = []) {
@@ -155,30 +132,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// changing the setup needs no restart.
     private func checkSignIn() {
         let config = SignInConfig.load(from: StateStore.defaultDirectory)
-        controller.signInName = config?.name
-        controller.mind.signIn.setMinutes(config?.minutes)
-        controller.mind.signIn.see(expires: config?.expiry(), at: Date())
+        lead.signInName = config?.name
+        lead.mind.signIn.setMinutes(config?.minutes)
+        lead.mind.signIn.see(expires: config?.expiry(), at: Date())
         showBadges()
     }
 
     /// The focus timer is saved while it runs, so a restart (an update, the other pet) doesn't lose it.
     private func keepFocus() {
-        guard profile.focus != controller.mind.focus else { return }
-        profile.focus = controller.mind.focus
+        guard profile.focus != lead.mind.focus else { return }
+        profile.focus = lead.mind.focus
         saveProfile()
         showBadges()
     }
 
     /// Minutes left on the focus timer, while it's running.
     private var focusLeft: Int? {
-        guard controller.mind.isFocusing else { return nil }
-        return controller.mind.focus?.minutesLeft(at: Date())
+        guard lead.mind.isFocusing else { return nil }
+        return lead.mind.focus?.minutesLeft(at: Date())
     }
 
     /// Time left on the sign-in, for the menu. Nil when none is set up.
     private var signInStatus: String? {
-        guard let name = controller.signInName else { return nil }
-        guard let left = controller.mind.signIn.expires?.timeIntervalSinceNow, left > 0 else { return "\(name) Reminder (signed out)" }
+        guard let name = lead.signInName else { return nil }
+        guard let left = lead.mind.signIn.expires?.timeIntervalSinceNow, left > 0 else { return "\(name) Reminder (signed out)" }
         return "\(name) Reminder (\(SignInReminder.words(for: left)) left)"
     }
 
@@ -189,12 +166,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// focus timer, an arrow while an update is waiting, an hourglass while a sign-in is about to end.
     private func showBadges() {
         guard let button = statusItem?.button else { return }
-        let asleep = controller.brain.current.countsAsSleep
+        let asleep = residents.allSatisfy { $0.pet.brain.current.countsAsSleep }
         if faceAsleep != asleep {
             faceAsleep = asleep
             button.image = Doodles.face(sheep: profile.character == .sheep, asleep: asleep)
         }
-        let ending = profile.signInReminder ? controller.mind.signIn.stage(at: Date()) : nil
+        let ending = profile.signInReminder ? lead.mind.signIn.stage(at: Date()) : nil
         var arrow = ("↓", "update available")
         if case .updating(_, let progress) = updater.state {
             arrow = ("↓\(progress.percent)%", "updating")
@@ -204,7 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let left = focusLeft ?? 0
         let marks = [(left > 0, "\(left)m", "\(left) minutes of focus left"),
                      (updater.update != nil, arrow.0, arrow.1),
-                     (ending == .soon || ending == .last, "⏳", "\(controller.signInName ?? "sign-in") is about to run out")].filter(\.0)
+                     (ending == .soon || ending == .last, "⏳", "\(lead.signInName ?? "sign-in") is about to run out")].filter(\.0)
         let base = button.image == nil ? (profile.character == .sheep ? "🐑" : "🐶") : ""
         button.title = base + marks.map(\.1).joined(separator: " ")
         button.imagePosition = .imageLeading
@@ -213,9 +190,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func installUpdate() {
         guard updater.canInstall else { return }
-        controller.announce("Getting my update. I'll be right back!")
+        lead.announce("Getting my update. I'll be right back!")
         updater.install { [weak self] ok in
-            if ok { self?.relaunchUpdated() } else { self?.controller.announce("The update didn't work. My menu says why") }
+            if ok { self?.relaunchUpdated() } else { self?.lead.announce("The update didn't work. My menu says why") }
         }
     }
 
@@ -294,7 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func updateProfile(_ change: (inout PetProfile) -> Void) {
         change(&profile)
-        controller.applyProfile(profile)
+        residents.forEach { $0.pet.applyProfile(profile) }
         saveProfile()
     }
 
@@ -316,63 +293,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// NSAlert with a text field. OK renames; Later keeps the current name.
-    func promptRename(firstTime: Bool) {
+    func promptRename(_ pet: Character, firstTime: Bool) {
         let alert = NSAlert()
-        let kind = profile.character.displayName.lowercased()
+        let kind = pet.displayName.lowercased()
         alert.messageText = firstTime ? "Say hi to your new \(kind)!" : "Rename your \(kind)"
         alert.informativeText = firstTime ? "What should we call them? You can change it later from the menu."
             : "Pick a new name (up to \(PetProfile.maxNameLength) characters)."
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
-        field.stringValue = profile.name
-        field.placeholderString = profile.character.displayName
+        field.stringValue = profile.name(of: pet)
+        field.placeholderString = pet.displayName
         alert.accessoryView = field
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Later")
         alert.window.initialFirstResponder = field
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        updateProfile { $0.rename(to: field.stringValue) }
+        updateProfile { $0.rename(pet, to: field.stringValue) }
     }
 
-    func showStats() {
+    func showStats(of pets: [Resident]) {
         guard let button = statusItem.button else { return }
         let p = NSPopover()
         p.behavior = .transient
-        p.contentViewController = NSHostingController(rootView: StatsView(state: needs.state, title: profile.statsTitle(level: needs.level)))
+        p.contentViewController = NSHostingController(rootView: StatsView(pets: pets.map {
+            .init(name: profile.name(of: $0.character), level: $0.needs.level, state: $0.needs.state)
+        }))
         NSApp.activate()
         p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover = p
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        PetMenu.populate(menu, makeMenuActions())
+        PetMenu.populate(menu, makeMenuActions(for: residents))
     }
 
-    func makeMenuActions() -> PetMenuActions {
-        let current = profile
+    /// The menu for these pets: all that are out from the menu bar, the one you clicked from a right click.
+    func makeMenuActions(for those: [Resident]) -> PetMenuActions {
+        let pets = those.map(\.pet)
+        func each(_ act: @escaping (PetController) -> Void) -> () -> Void { { pets.forEach(act) } }
+        let chasing = pets.allSatisfy(\.chaseMe)
         return PetMenuActions(
-            feed: { [weak self] in self?.controller.feed() },
-            water: { [weak self] in self?.controller.drink() },
-            play: { [weak self] in self?.controller.playBall() },
-            toggleChaseMe: { [weak self] in
-                guard let c = self?.controller else { return }
-                c.setChaseMe(!c.chaseMe)
-            },
-            chaseMeOn: controller.chaseMe,
-            bath: { [weak self] in self?.controller.bath() },
+            title: those.count == 1 && residents.count > 1 ? profile.name(of: those[0].character) : nil,
+            feed: each { $0.feed() },
+            water: each { $0.drink() },
+            play: each { $0.playBall() },
+            toggleChaseMe: each { $0.setChaseMe(!chasing) },
+            chaseMeOn: chasing,
+            bath: each { $0.bath() },
             focusLeft: focusLeft,
             startFocus: { [weak self] minutes in
-                self?.controller.startFocus(minutes: minutes)
+                self?.lead.startFocus(minutes: minutes)
                 self?.keepFocus()
             },
             stopFocus: { [weak self] in
-                self?.controller.mind.stopFocus()
+                self?.lead.mind.stopFocus()
                 self?.keepFocus()
             },
-            nap: { [weak self] in self?.controller.nap() },
-            stats: { [weak self] in DispatchQueue.main.async { self?.showStats() } },
-            toggleDebug: { [weak self] in self?.controller.debug.enabled.toggle() },
-            debugOn: controller.debug.enabled,
+            nap: each { $0.nap() },
+            stats: { [weak self] in DispatchQueue.main.async { self?.showStats(of: those) } },
+            toggleDebug: { [weak self] in self?.household.debug.enabled.toggle() },
+            debugOn: household.debug.enabled,
             toggleLogin: { [weak self] in
                 guard let self else { return }
                 self.updateProfile { $0.launchAtLogin.toggle() }
@@ -380,7 +360,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if self.profile.launchAtLogin { DispatchQueue.main.async { LoginItem.askForApprovalIfNeeded() } }
             },
             loginOn: profile.launchAtLogin,
-            rename: { [weak self] in DispatchQueue.main.async { self?.promptRename(firstTime: false) } },
+            renames: those.map { one in
+                (those.count == 1 ? "Rename…" : "Rename \(profile.name(of: one.character))…",
+                 { [weak self] in DispatchQueue.main.async { self?.promptRename(one.character, firstTime: false) } })
+            },
             toggleSounds: { [weak self] in self?.updateProfile { $0.soundsOn.toggle() } },
             soundsOn: profile.soundsOn,
             toggleAskForCare: { [weak self] in self?.updateProfile { $0.askForCare.toggle() } },
@@ -394,15 +377,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             bubbles: profile.bubbles,
             setBubbles: { [weak self] style in
                 self?.updateProfile { $0.bubbles = style }
-                self?.controller.say(mood: "newLook")
+                (pets.first ?? self?.lead)?.say(mood: "newLook")
             },
-            character: profile.character,
-            characterAvailable: { c in
-                var p = current
-                p.character = c
-                return AppDelegate.canUse(p)
-            },
-            setCharacter: { [weak self] c in DispatchQueue.main.async { self?.switchCharacter(to: c) } },
+            out: profile.out,
+            canBeOut: { $0.allSatisfy(Resident.hasArt) },
+            setOut: { [weak self] pets in DispatchQueue.main.async { self?.setOut(pets) } },
             update: updater.state,
             showUpdate: { [weak self] in DispatchQueue.main.async { self?.showUpdate() } },
             restartUpdated: { [weak self] in self?.relaunchUpdated() },

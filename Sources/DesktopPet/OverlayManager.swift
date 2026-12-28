@@ -2,59 +2,30 @@
 import AppKit
 import SpriteKit
 
-final class OverlayManager {
-    private(set) var overlays: [OverlayWindow] = []
-    let corgiNode: SKNode
-    weak var input: SceneInputHandler? {
-        didSet { overlays.forEach { $0.scene.input = input } }
-    }
+/// One pet on the overlays: its node on the display it's on, and copies of it on the ones it reaches across onto.
+final class PetLayer {
+    let node: SKNode
+    fileprivate unowned let overlays: OverlayManager
+    /// Where the pet was last drawn, in screen points.
+    fileprivate var petRect = CGRect.null
+    /// Copies of the pet sprite shown on the other displays it overlaps, keyed by overlay.
+    fileprivate var mirrors: [ObjectIdentifier: SKSpriteNode] = [:]
 
-    init(corgiNode: SKNode) {
-        self.corgiNode = corgiNode
-        rebuild()
-    }
-
-    var currentScene: OverlayScene? { corgiNode.scene as? OverlayScene }
-
-    private var currentOverlay: OverlayWindow? {
-        overlays.first { $0.scene === corgiNode.scene }
-    }
-
-    func rebuild() {
-        mirrors.values.forEach { $0.removeFromParent() }
-        mirrors = [:]
-        lastBusy = []
-        corgiNode.removeFromParent()
-        overlays.forEach { $0.close() }
-        overlays = NSScreen.screens.map { OverlayWindow(screen: $0) }
-        overlays.forEach {
-            $0.scene.input = input
-            $0.orderFrontRegardless()
-        }
-    }
-
-    func toScene(_ global: CGPoint) -> CGPoint {
-        guard let o = currentOverlay else { return global }
-        return CGPoint(x: global.x - o.frame.minX, y: global.y - o.frame.minY)
+    fileprivate init(node: SKNode, on overlays: OverlayManager) {
+        self.node = node
+        self.overlays = overlays
     }
 
     /// Puts the pet on the overlay of the display its feet are on, or on display `screen` when given.
     func place(globalFeet p: CGPoint, screen: Int? = nil) {
-        guard let target = screen.flatMap({ overlays.indices.contains($0) ? overlays[$0] : nil })
-            ?? overlays.first(where: { $0.frame.contains(p) })
-            ?? overlays.first(where: { $0.frame.minX <= p.x && p.x < $0.frame.maxX }) ?? overlays.first
-        else { return }
-        if corgiNode.scene !== target.scene {
-            corgiNode.removeFromParent()
-            target.scene.addChild(corgiNode)
+        let all = overlays.overlays
+        guard let target = screen.flatMap({ all.indices.contains($0) ? all[$0] : nil }) ?? overlays.overlay(at: p) else { return }
+        if node.scene !== target.scene {
+            node.removeFromParent()
+            target.scene.addChild(node)
         }
-        corgiNode.position = CGPoint(x: p.x - target.frame.minX, y: p.y - target.frame.minY)
+        node.position = CGPoint(x: p.x - target.frame.minX, y: p.y - target.frame.minY)
     }
-
-    /// Where the pet was last drawn, in screen points.
-    private var petRect = CGRect.null
-    /// Copies of the pet sprite shown on the other displays it overlaps, keyed by overlay.
-    private var mirrors: [ObjectIdentifier: SKSpriteNode] = [:]
 
     /// While the pet straddles a seam, draws a copy of `sprite` on each other display it overlaps,
     /// so it isn't cut off at the edge of the display it belongs to.
@@ -63,9 +34,9 @@ final class OverlayManager {
         let local = CGRect(x: f.minX * scale, y: f.minY * scale, width: f.width * scale, height: f.height * scale)
         let global = local.offsetBy(dx: p.x, dy: p.y)
         petRect = global
-        for o in overlays {
+        for o in overlays.overlays {
             let id = ObjectIdentifier(o)
-            let needed = o.scene !== corgiNode.scene && o.frame.intersects(global)
+            let needed = o.scene !== node.scene && o.frame.intersects(global)
             guard needed else {
                 mirrors[id]?.isHidden = true
                 continue
@@ -89,7 +60,7 @@ final class OverlayManager {
             m.xScale = sprite.xScale
             m.yScale = sprite.yScale
             m.zRotation = sprite.zRotation
-            m.zPosition = corgiNode.zPosition + sprite.zPosition
+            m.zPosition = node.zPosition + sprite.zPosition
             m.position = CGPoint(x: p.x - o.frame.minX + sprite.position.x * scale, y: p.y - o.frame.minY + sprite.position.y * scale)
             mirrorScreen(of: sprite, on: m, scale: scale)
         }
@@ -113,20 +84,6 @@ final class OverlayManager {
         there.zPosition = screen.zPosition
     }
 
-    /// For the debug recorder: each display's redraw rate, whether it's the one the pet is on, and where its copy of
-    /// the pet is drawn (screen points) when the pet reaches across onto it.
-    func debugState() -> String {
-        overlays.enumerated().map { i, o in
-            var s = "d\(i):" + (o.isResting ? "resting" : "\(o.skView.preferredFramesPerSecond)fps")
-                + (o.scene === corgiNode.scene ? ":pet" : "")
-            if let m = mirrors[ObjectIdentifier(o)], !m.isHidden {
-                let f = m.frame.offsetBy(dx: o.frame.minX, dy: o.frame.minY)
-                s += String(format: ":copy[%.1f,%.1f,%.1f,%.1f]x%.2f", f.minX, f.minY, f.maxX, f.maxY, m.xScale)
-            }
-            return s
-        }.joined(separator: " ")
-    }
-
     /// The copy of the pet on another display, if one is showing.
     var visibleMirror: SKSpriteNode? { mirrors.values.first { !$0.isHidden } }
 
@@ -134,13 +91,75 @@ final class OverlayManager {
         mirrors.values.forEach { $0.isHidden = true }
     }
 
-    /// Puts any node (the ball) on the overlay of the screen containing the global point `p`
-    /// (or `inside`, for a node anchored right on a display's edge).
-    func place(_ node: SKNode, global p: CGPoint, inside: CGPoint? = nil) {
-        let q = inside ?? p
-        guard let target = overlays.first(where: { $0.frame.contains(q) })
-            ?? overlays.first(where: { $0.frame.minX <= q.x && q.x < $0.frame.maxX }) ?? overlays.first
-        else { return }
+    fileprivate func takeOff() {
+        mirrors.values.forEach { $0.removeFromParent() }
+        mirrors = [:]
+        node.removeFromParent()
+    }
+
+    fileprivate func isShown(on o: OverlayWindow) -> Bool {
+        o.scene === node.scene || mirrors[ObjectIdentifier(o)]?.isHidden == false
+    }
+
+    /// On it, or about to reach onto it.
+    fileprivate func isNear(_ o: OverlayWindow) -> Bool {
+        !petRect.isNull && o.frame.intersects(petRect.insetBy(dx: -200, dy: -200))
+    }
+
+    /// For the debug recorder: each display's redraw rate, whether it's the one the pet is on, and where its copy of
+    /// the pet is drawn (screen points) when the pet reaches across onto it.
+    func debugState() -> String {
+        overlays.overlays.enumerated().map { i, o in
+            var s = "d\(i):" + (o.isResting ? "resting" : "\(o.skView.preferredFramesPerSecond)fps")
+                + (o.scene === node.scene ? ":pet" : "")
+            if let m = mirrors[ObjectIdentifier(o)], !m.isHidden {
+                let f = m.frame.offsetBy(dx: o.frame.minX, dy: o.frame.minY)
+                s += String(format: ":copy[%.1f,%.1f,%.1f,%.1f]x%.2f", f.minX, f.minY, f.maxX, f.maxY, m.xScale)
+            }
+            return s
+        }.joined(separator: " ")
+    }
+}
+
+/// A see-through window over each display, and the pets on them.
+final class OverlayManager {
+    private(set) var overlays: [OverlayWindow] = []
+    private var layers: [PetLayer] = []
+    weak var input: SceneInputHandler? {
+        didSet { overlays.forEach { $0.scene.input = input } }
+    }
+
+    init() { rebuild() }
+
+    func rebuild() {
+        layers.forEach { $0.takeOff() }
+        lastBusy = []
+        overlays.forEach { $0.close() }
+        overlays = NSScreen.screens.map { OverlayWindow(screen: $0) }
+        overlays.forEach {
+            $0.scene.input = input
+            $0.orderFrontRegardless()
+        }
+    }
+
+    func add(_ node: SKNode) -> PetLayer {
+        let layer = PetLayer(node: node, on: self)
+        layers.append(layer)
+        return layer
+    }
+
+    func remove(_ layer: PetLayer) {
+        layer.takeOff()
+        layers.removeAll { $0 === layer }
+    }
+
+    fileprivate func overlay(at p: CGPoint) -> OverlayWindow? {
+        overlays.first { $0.frame.contains(p) } ?? overlays.first { $0.frame.minX <= p.x && p.x < $0.frame.maxX } ?? overlays.first
+    }
+
+    /// Puts any node (the ball) on the overlay of the screen containing the global point `p`.
+    func place(_ node: SKNode, global p: CGPoint) {
+        guard let target = overlay(at: p) else { return }
         if node.scene !== target.scene {
             node.removeFromParent()
             target.scene.addChild(node)
@@ -158,15 +177,14 @@ final class OverlayManager {
     /// seam doesn't make it start over every time.
     private static let restsAfter: CFTimeInterval = 5
 
-    /// The display the pet is on redraws at `fps`. The others have nothing moving on them unless the pet is half
+    /// The displays with a pet on them redraw at `fps`. The others have nothing moving on them unless a pet is half
     /// across the seam or `everywhere` is set (a ball in play, the debug overlay), so they idle, and after a while rest.
     func setFPS(_ fps: Int, everywhere: Bool = false, now: CFTimeInterval = CACurrentMediaTime()) {
         if lastBusy.count != overlays.count { lastBusy = overlays.map { _ in now } }
         for (i, o) in overlays.enumerated() {
-            // A display the pet is about to reach onto is brought up to speed before it gets there, so its copy
+            // A display a pet is about to reach onto is brought up to speed before it gets there, so its copy
             // doesn't wait on a slow redraw.
-            let near = !petRect.isNull && o.frame.intersects(petRect.insetBy(dx: -200, dy: -200))
-            let busy = everywhere || near || o.scene === corgiNode.scene || mirrors[ObjectIdentifier(o)]?.isHidden == false
+            let busy = everywhere || layers.contains { $0.isNear(o) || $0.isShown(on: o) }
             if busy { lastBusy[i] = now }
             o.isResting = now - lastBusy[i] > Self.restsAfter
             let rate = busy ? fps : o.isResting ? 1 : min(fps, 5)
