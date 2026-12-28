@@ -154,7 +154,7 @@ final class RoamSteeringTests: XCTestCase {
             while caught == nil && !ball.popped {
                 ball.step(dt: dt)
                 ex.ballPosition = ball.position
-                ex.ballJustThrown = ball.justThrown
+                ex.ballState = ball.state
                 _ = tick(ex, .ballChase, body, cursor: .zero)
             }
             XCTAssertGreaterThanOrEqual(caught ?? 0, 0.9, "seed \(seed)")

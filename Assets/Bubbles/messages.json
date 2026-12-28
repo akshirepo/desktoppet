@@ -550,6 +550,101 @@
         "Happy New Year ♡",
         "Baa! Happy {year} ♡"
       ]
+    },
+    {
+      "id": "ball",
+      "label": "The ball comes out",
+      "icon": "star",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Throw it! Throw it!",
+        "Ball! BALL!",
+        "Grab it and throw!"
+      ],
+      "sheep": [
+        "Throw it for me?",
+        "Ooh, my ball!",
+        "Catch it, then throw!"
+      ]
+    },
+    {
+      "id": "again",
+      "label": "It has brought the ball back",
+      "icon": "star",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Again! Again!",
+        "One more! Please!",
+        "Here! Throw it!"
+      ],
+      "sheep": [
+        "Again, please?",
+        "Here you go. Again?",
+        "One more throw?"
+      ]
+    },
+    {
+      "id": "flung",
+      "label": "You throw it",
+      "icon": "sparkles",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Woohoo!",
+        "I can fly!",
+        "Wheee!"
+      ],
+      "sheep": [
+        "Wheee!",
+        "Baa-aaah!",
+        "Flying sheep!"
+      ]
+    },
+    {
+      "id": "tickled",
+      "label": "You tickle it",
+      "icon": "hearts",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Haha, stop! No, don't!",
+        "That's my spot!",
+        "Hehehe!"
+      ],
+      "sheep": [
+        "Hehe, that tickles!",
+        "Baahaha!",
+        "Not the wool! Hehe."
+      ]
+    },
+    {
+      "id": "zap",
+      "label": "You change the channel",
+      "icon": "star",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Hey, I was watching!",
+        "Ooh, what's on?",
+        "Is there one with dogs?"
+      ],
+      "sheep": [
+        "Hey, I was watching that!",
+        "Ooh, what's this one?",
+        "Anything with sheep?"
+      ]
     }
   ]
 }

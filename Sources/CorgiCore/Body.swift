@@ -21,6 +21,9 @@ public struct BodyConfig {
     public var roamHeadroom: CGFloat = 80
     /// How fast a peeking pet slides onto its spot at the display edge (points per second).
     public var peekGlideSpeed: CGFloat = 500
+    /// Let go of faster than this, it's thrown and not put down.
+    public var flingAbove: CGFloat = 550
+    public var fastestFling: CGFloat = 1500
     /// How quickly walking speed catches up with what was asked for, per second (12 gets most of the way in a
     /// tenth of a second). Nil changes speed at once.
     public var walkEase: CGFloat?
@@ -41,7 +44,7 @@ public enum BodyMode: Equatable {
     case entering
 }
 
-public enum BodyEvent: Equatable { case landed, hitEdge, startedFalling }
+public enum BodyEvent: Equatable { case landed, bounced, hitEdge, startedFalling }
 
 public final class Body {
     public let config: BodyConfig
@@ -171,6 +174,8 @@ public final class Body {
     /// Coming down softly after floating (see `stopRoaming(gently:)`), until it lands or something else happens.
     public var isFloatingDown: Bool { gentle && mode == .airborne }
     private var gentle = false
+    /// You threw it: it bounces off the sides of the screen, and a time or two off the floor.
+    public private(set) var isFlung = false
     /// Seconds spent falling with no floor below.
     private var adrift: CGFloat = 0
 
@@ -254,6 +259,7 @@ public final class Body {
 
     public func pickUp() {
         gentle = false
+        isFlung = false
         mode = .held
         entry = nil
         cling = nil
@@ -268,10 +274,15 @@ public final class Body {
         position = point
     }
 
-    public func release() {
+    /// Lets go of it. `hand` is how fast your hand was going: a quick one throws it.
+    public func release(hand: CGVector = .zero) {
         guard mode == .held else { return }
         mode = .airborne
-        velocity = .zero
+        let speed = hypot(hand.dx, hand.dy)
+        isFlung = speed > config.flingAbove
+        let k = isFlung ? min(1, config.fastestFling / speed) : 0
+        velocity = CGVector(dx: hand.dx * k, dy: hand.dy * k)
+        if abs(velocity.dx) > 100 { facingRight = velocity.dx > 0 }
     }
 
     @discardableResult
@@ -294,6 +305,7 @@ public final class Body {
         if mode != .roaming { flight = .zero }
         if mode != .airborne {
             gentle = false
+            isFlung = false
             adrift = 0
         }
         switch mode {
@@ -387,17 +399,42 @@ public final class Body {
                     return land(on: floor)
                 }
             }
-            let next = CGPoint(x: position.x + velocity.dx * dt, y: position.y + velocity.dy * dt)
+            var next = CGPoint(x: position.x + velocity.dx * dt, y: position.y + velocity.dy * dt)
+            var hitWall = false
+            if isFlung {
+                let areas = world.movementScreens
+                let inside = rects(areas, contain: position)
+                // Come down in the gap beside a higher display, it's past the wall already: then only back is right.
+                let leaves = inside ? !rects(areas, contain: CGPoint(x: next.x, y: position.y))
+                    : (nearestPoint(to: position, in: areas).x - position.x) * velocity.dx < 0
+                if leaves {
+                    hitWall = abs(velocity.dx) > 200
+                    velocity.dx *= -0.6
+                    next.x = position.x
+                    facingRight = velocity.dx > 0
+                }
+                if inside {
+                    if next.y > position.y, !rects(areas, contain: CGPoint(x: position.x, y: next.y)) {
+                        velocity.dy *= -0.3
+                        next.y = position.y
+                    }
+                }
+            }
             if let p = passingThrough, position.y < p.y - 2 { passingThrough = nil }
             if velocity.dy <= 0,
                let landing = world.segments
                 .filter({ $0 != passingThrough && $0.contains(x: next.x) && position.y >= $0.y && next.y <= $0.y })
                 .max(by: { $0.y < $1.y }) {
                 position = CGPoint(x: next.x, y: landing.y)
+                // All that wool.
+                if isFlung, velocity.dy < -500 {
+                    velocity = CGVector(dx: velocity.dx * 0.6, dy: min(-velocity.dy * 0.35, 420))
+                    return .bounced
+                }
                 return land(on: landing)
             }
             position = next
-            return nil
+            return hitWall ? .bounced : nil
         }
     }
 
@@ -448,6 +485,7 @@ public final class Body {
         standingOn = floor
         mode = .grounded
         gentle = false
+        isFlung = false
         adrift = 0
         return .landed
     }
@@ -455,6 +493,7 @@ public final class Body {
     @discardableResult
     private func startFalling() -> BodyEvent {
         mode = .airborne
+        isFlung = false
         entry = nil
         standingOn = nil
         velocity = .zero

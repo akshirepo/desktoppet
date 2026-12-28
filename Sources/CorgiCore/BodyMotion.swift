@@ -68,6 +68,8 @@ public struct BodyMotion {
             }
         case .airborne:
             tall = 1 + min(abs(v.dy) / 1800, 1) * 0.07
+            // Thrown, it goes headfirst.
+            if body.isFlung { lean = min(max(-v.dx / 1800, -0.6), 0.6) }
         case .held:
             tall = 1.02
         case .clinging, .peeking:

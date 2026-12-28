@@ -14,14 +14,56 @@ extension PetController {
         let b = Ball(start: CGPoint(x: body.position.x, y: body.position.y + 60), screens: world.screens,
                      toss: CGVector(dx: body.facingRight ? 150 : -150, dy: 420))
         b.setArea(ballArea)
-        ball = b
         sounds.play(.ballBounce)
+        put(b)
+        mind.boredom.playedAlone()
+    }
+
+    private func put(_ b: Ball) {
+        ball = b
         let node = Effects.makeBall(backend.ball)
+        node.setScale(drawScale)
         ballNode = node
         overlays.place(node, global: b.position)
         executor.ballPosition = b.position
-        executor.ballJustThrown = true
-        mind.boredom.playedAlone()
+        executor.ballState = b.state
+    }
+
+    // MARK: Yours to throw
+
+    /// The cursor is on the ball, or near enough: it's small and it moves.
+    func isOnBall(_ p: CGPoint) -> Bool {
+        guard let b = ball else { return false }
+        return hypot(p.x - b.position.x, p.y - b.position.y) < 26 * max(drawScale, 0.8)
+    }
+
+    func takeBall(at p: CGPoint) {
+        guard let b = ball else { return }
+        holdsBall = true
+        hand = HandSpeed()
+        hand.moved(to: p, at: CACurrentMediaTime())
+        b.hold(at: p)
+        mind.gotAttention()
+        brain.extend(to: 60)
+        sounds.play(.pickup)
+    }
+
+    func throwBall() {
+        holdsBall = false
+        guard let b = ball else { return }
+        b.letGo(hand: hand.velocity(at: CACurrentMediaTime()))
+        mind.gotAttention()
+        brain.extend(to: 40)
+        sounds.play(.ballBounce)
+    }
+
+    /// It's back with the ball you threw, and lets go of it in front of you.
+    func offerBall() {
+        let ahead: CGFloat = body.facingRight ? 1 : -1, s = drawScale
+        let from = CGPoint(x: body.position.x + ahead * 14 * s, y: body.position.y + 34 * s)
+        put(Ball(offeredFrom: from, to: CGPoint(x: body.position.x + ahead * 66 * s, y: body.position.y + 58 * s), area: ballArea))
+        brain.extend(to: 40)
+        if CACurrentMediaTime() - lastLine > 12 { say(mood: "again") }
     }
 
     /// The executor reached the ball: +25 happiness, and the ball goes to its hooves or mouth, where the drawn one
@@ -63,8 +105,10 @@ extension PetController {
             return
         }
         executor.ballPosition = b.position
-        if executor.ballJustThrown && !b.justThrown {
-            executor.ballJustThrown = false
+        executor.bringsBallBack = b.thrownByHand && needs.state.energy > brain.config.bedtimeEnergy
+        let was = executor.ballState
+        executor.ballState = b.state
+        if was != .loose && b.state == .loose {
             backend.prepare([.bridge(Bridge.pair(.roam, .holdBall)), .state(.holdBall)])   // here it comes
         }
         if let node = ballNode {
@@ -78,6 +122,7 @@ extension PetController {
         ballNode?.removeFromParent()
         ballNode = nil
         ball = nil
+        holdsBall = false
         executor.ballPosition = nil
     }
 }

@@ -96,6 +96,7 @@ extension PetController {
         mind.gotAttention()
         brain.interrupt(with: .ballChase, duration: 30)
         beginBehavior(.ballChase)
+        if CACurrentMediaTime() - lastLine > 12 { say(mood: "ball") }
     }
 
     /// Menu toggle. On: fly after the cursor and wait beside it. Off: fall to the floor and go home.
@@ -142,9 +143,45 @@ extension PetController {
         let blocked = dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging && body.mode != .peeking)
             || brain.current.countsAsSleep || brain.current == .yawn
             || CACurrentMediaTime() - lastClickPet < hover.repeatEvery
-        let hovering = hitRect.contains(cursor)
+        let hovering = hitRect.contains(cursor) && !isOnTV(cursor)
         if hovering && !blocked { backend.prepare([.state(.happy), .state(.wiggle)]) }
-        if hover.update(dt: dt, hovering: hovering, blocked: blocked) { hoverPet() }
+        let ticklish = hovering && !blockedForTickling && peek == nil
+        if tickle.feel(cursor.x, touching: ticklish, at: CACurrentMediaTime()) {
+            tickled()
+        } else if hover.update(dt: dt, hovering: hovering, blocked: blocked) {
+            hoverPet()
+        }
+    }
+
+    /// A click that has only just petted it doesn't get in the way of this.
+    private var blockedForTickling: Bool {
+        dragging || pressPoint != nil || (body.mode != .grounded && body.mode != .clinging) || brain.current.countsAsSleep
+    }
+
+    func tickled() {
+        mind.gotAttention()
+        _ = needs.pet()
+        sounds.play(petSound)
+        playback.requestReaction(.wiggle, mode: body.mode)
+        Effects.floatDoodle("hearts", fallback: "💕", on: backend.node, height: backend.size.height, count: 4)
+        if CACurrentMediaTime() - lastLine > 4 { say(mood: "tickled") }
+    }
+
+    // MARK: Its TV
+
+    func isOnTV(_ p: CGPoint) -> Bool {
+        guard let r = backend.tv else { return false }
+        let s = drawScale
+        return CGRect(x: body.position.x + r.minX * s, y: body.position.y + r.minY * s, width: r.width * s, height: r.height * s)
+            .insetBy(dx: -4, dy: -4).contains(p)
+    }
+
+    /// You change the channel. Now and then it has something to say about that.
+    func zap() {
+        mind.gotAttention()
+        backend.zap()
+        brain.extend(to: 30)
+        if CACurrentMediaTime() - lastLine > 15 { say(mood: "zap", delay: 0.5) }
     }
 
     private func hoverPet() {

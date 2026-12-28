@@ -20,6 +20,7 @@ final class FilmTests: XCTestCase {
         let pack = ProcessInfo.processInfo.environment["PACK"] ?? "SheepPack"
         for (name, scene) in scenes where only?.contains(name) != false {
             let set = try Stage(pack: root.appendingPathComponent("Assets/Packs/" + pack),
+                              shows: ProcessInfo.processInfo.environment["SHOWS"].map { URL(fileURLWithPath: $0) },
                               folder: URL(fileURLWithPath: out).appendingPathComponent(name))
             scene(set)
             set.camera.finish()
@@ -94,6 +95,28 @@ final class FilmTests: XCTestCase {
                     set.pose(state, 3)
                 }
             }),
+            ("tv", { set in
+                set.pose(.sit, 0.5)
+                set.pose(.watch, 5)
+                set.backend.zap()
+                set.pose(.watch, 4.5)
+                set.pose(.sit, 1)
+                set.body.face(right: false)
+                set.pose(.sit, 0.7)
+                set.pose(.watch, 4.5)
+                set.backend.zap()
+                set.pose(.watch, 1.5)
+                set.pose(.sit, 1)
+            }),
+            ("throw", { set in
+                for (from, hand) in [(CGPoint(x: 240, y: 120), CGVector(dx: 900, dy: 350)), (CGPoint(x: 560, y: 60), CGVector(dx: -500, dy: 500))] {
+                    set.pose(.idle, 0.4)
+                    set.body.pickUp()
+                    set.hold(0.5) { t in CGPoint(x: from.x + hand.dx * 0.12 * (t - 0.5), y: from.y + hand.dy * 0.12 * (t - 0.5)) }
+                    set.body.release(hand: hand)
+                    set.pose(.idle, 2.6)
+                }
+            }),
             ("newyear", { set in
                 set.pose(.idle, 0.3)
                 Effects.fireworks(on: set.backend.node, height: set.backend.size.height, leaning: 1)
@@ -129,8 +152,8 @@ private final class Stage {
     private final class NoWindows: WindowListProvider { func visibleWindows() -> [WindowInfo] { [] } }
     private static let dt = 1.0 / 60
 
-    init(pack: URL, folder: URL) throws {
-        backend = try FrameSequenceBackend(packURL: pack)
+    init(pack: URL, shows: URL? = nil, folder: URL) throws {
+        backend = try FrameSequenceBackend(packURL: pack, shows: shows)
         playback = AnimationPlayback(backend: backend, graph: TransitionGraph(postures: backend.postures, bridges: backend.bridgeNames,
                                                                               direct: backend.directPairs))
         world = World(provider: NoWindows(), screens: [CGRect(x: 0, y: 0, width: 760, height: 360)], bodyBounds: backend.movementBounds)

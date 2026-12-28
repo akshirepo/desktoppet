@@ -5,6 +5,10 @@ import CorgiCore
 /// Picking it up, putting it down, clicking.
 extension PetController: SceneInputHandler {
     func mouseDown(at global: CGPoint) {
+        if isOnBall(global) {
+            takeBall(at: global)
+            return
+        }
         // A click on a speech or thought bubble answers it.
         if !hitRect.contains(global), let b = visibleBubble(), b.rect.contains(global) {
             bubbleTapped = true
@@ -18,10 +22,16 @@ extension PetController: SceneInputHandler {
         }
         pressPoint = global
         pressTime = CACurrentMediaTime()
+        hand = HandSpeed()
         dragging = false
     }
 
     func mouseDragged(to global: CGPoint) {
+        hand.moved(to: global, at: CACurrentMediaTime())
+        if holdsBall {
+            ball?.hold(at: global)
+            return
+        }
         guard let start = pressPoint else { return }
         // A click often comes with a little slip of the hand, more so when the pet is moving under the cursor. Only a
         // clear pull, or a smaller one after holding on for a moment, picks it up.
@@ -66,15 +76,26 @@ extension PetController: SceneInputHandler {
             pressPoint = nil
             dragging = false
         }
+        if holdsBall {
+            throwBall()
+            return
+        }
         if bubbleTapped {
             bubbleTapped = false
             return
         }
         if dragging {
-            body.release()
+            body.release(hand: hand.velocity(at: CACurrentMediaTime()))
             if chaseMe {
                 brain.interrupt(with: .chaseMe, duration: .infinity)
                 beginBehavior(.chaseMe)
+            } else if body.isFlung {
+                // Thrown: off it goes, and where it comes down is its home for a while.
+                stayUntil = CACurrentMediaTime() + Self.stayPutSeconds
+                stayX = body.position.x
+                brain.interrupt(with: .fall, duration: 8)
+                beginBehavior(.fall)
+                if CACurrentMediaTime() - lastLine > 8 { say(mood: "flung", delay: 0.15) }
             } else if let cling = clingSpot(cursor: global) {
                 // Dropped near a window edge: hold on to it for a good while.
                 body.startClinging(cling.spot, at: cling.contact)
@@ -92,8 +113,8 @@ extension PetController: SceneInputHandler {
                 brain.interrupt(with: .fall, duration: 5)
                 beginBehavior(.fall)
             }
-        } else if pressPoint != nil {
-            pet()
+        } else if let press = pressPoint {
+            if isOnTV(press) { zap() } else { pet() }
         }
     }
 

@@ -6,7 +6,8 @@ import CorgiCore
 extension PetController {
     /// Debug (SIGUSR2): "peek" puts it down at an outer screen edge, "cross" walks it over to the next display,
     /// "check" checks for updates without the dialog, "ending", "ended" and "back" are the three visits about a sign-in,
-    /// "focus" is the end of a focus session, "talk" is you dictating for eight seconds, "music" and "newyear" speak for
+    /// "tv" is a bit of television with a change of channel, "fling" throws it across the screen, "fetch" throws its ball
+    /// twice, "tickle" tickles it, "focus" is the end of a focus session, "talk" is you dictating for eight seconds, "music" and "newyear" speak for
     /// themselves, anything else is a care visit.
     func replay(_ what: String) {
         switch what {
@@ -16,6 +17,10 @@ extension PetController {
         case "ending": replaySignIn(.soon)
         case "ended": replaySignIn(.over)
         case "back": replaySignIn(.back)
+        case "tv": replayTV()
+        case "fling": replayFling()
+        case "fetch": replayFetch()
+        case "tickle": tickled()
         case "focus": replayVisit(.focusDone(minutes: 25))
         case "talk": ears.pretend(mic: true, for: 8)
         case "music": ears.pretend(music: true, for: 25)
@@ -54,6 +59,47 @@ extension PetController {
         brain.interrupt(with: .walk, duration: 30)
         beginBehavior(.walk)
         executor.targetX = floor.clampX(body.position.x) + (floor.minX > body.position.x ? 260 : -260)
+    }
+
+    private func after(_ seconds: Double, _ what: @escaping (PetController) -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in self.map(what) }
+    }
+
+    private func replayTV() {
+        guard peek == nil, body.mode == .grounded else { return }
+        mind.wake()
+        brain.interrupt(with: .watchTV, duration: 60)
+        beginBehavior(.watchTV)
+        after(7) { $0.zap() }
+    }
+
+    /// As your hand would: picks it up, swings it and lets go.
+    private func replayFling() {
+        guard peek == nil, body.mode == .grounded, !dragging else { return }
+        mind.wake()
+        let start = CGPoint(x: hitRect.midX, y: hitRect.midY), way: CGFloat = body.position.x > world.screens[0].midX ? -1 : 1
+        mouseDown(at: start)
+        for i in 1...40 {
+            let t = CGFloat(i) / 40, x = start.x + way * (t < 0.6 ? 0 : (t - 0.6) * 520), y = start.y + 160 * min(1, t * 1.6) + max(0, t - 0.6) * 260
+            after(Double(i) / 60) { i < 40 ? $0.mouseDragged(to: CGPoint(x: x, y: y)) : $0.mouseUp(at: CGPoint(x: x, y: y)) }
+        }
+    }
+
+    private func replayFetch() {
+        guard peek == nil, body.mode == .grounded else { return }
+        playBall()
+        after(1) { $0.replayThrow() }
+        after(8) { $0.replayThrow() }
+    }
+
+    private func replayThrow() {
+        guard let from = ball?.position else { return }
+        let way: CGFloat = from.x > world.screens[0].midX ? -1 : 1
+        mouseDown(at: from)
+        for i in 1...20 {
+            let p = CGPoint(x: from.x + way * CGFloat(i) * 11, y: from.y + CGFloat(i) * 9)
+            after(Double(i) / 60) { i < 20 ? $0.mouseDragged(to: p) : $0.mouseUp(at: p) }
+        }
     }
 
     private func replaySignIn(_ stage: SignInReminder.Stage) { replayVisit(.signIn(stage)) }

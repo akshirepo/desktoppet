@@ -57,6 +57,11 @@ final class PetController {
     var chaseMe = false
     var ball: Ball?
     var ballNode: SKNode?
+    /// The ball is in your hand.
+    var holdsBall = false
+    /// Your hand, while you have the pet or the ball in it.
+    var hand = HandSpeed()
+    var tickle = Tickle()
     let debug = DebugOverlay()
     private var paused = false
     private var screenLocked = false
@@ -111,6 +116,7 @@ final class PetController {
         overlays.input = self
         updateHome()
         executor.onBallCaught = { [weak self] in self?.ballCaught() }
+        executor.onBallOffered = { [weak self] in self?.offerBall() }
     }
 
     /// Home is on the primary screen (the one with the menu bar), index 0 in `world.screens`.
@@ -385,6 +391,7 @@ final class PetController {
                 }
                 if brain.current == .fall { brain.finishCurrent() }
             }
+            if event == .bounced { sounds.play(.land) }
             if event == .startedFalling { fell() }
         }
         if enteringScreen != nil && body.mode != .entering {
@@ -446,7 +453,7 @@ final class PetController {
                              + "\t\(overlays.debugState())")
         debug.update(world: world, hitRect: hitRect, behavior: brain.current, overlays: overlays)
         let overBubble = visibleBubble()?.rect.contains(cursor) ?? false
-        overlays.setClickThrough(!(body.mode == .held || hitRect.contains(cursor) || overBubble))
+        overlays.setClickThrough(!(body.mode == .held || hitRect.contains(cursor) || overBubble || holdsBall || isOnBall(cursor)))
         // The art plays at about 24 fps, so the screen never drops below 30; moving gets 60 so it glides.
         setRate(body.isMoving || body.mode == .held || ball != nil ? 60 : 30)
     }
@@ -460,7 +467,7 @@ final class PetController {
         s.musicOn = ears.hearing.musicOn
         s.mode = body.mode
         s.hiding = peek != nil
-        s.inHand = dragging || pressPoint != nil
+        s.inHand = dragging || pressPoint != nil || holdsBall
         s.chasingYou = chaseMe
         s.ballInPlay = ball != nil
         s.midMove = playback.holdsGroundedMotion(in: body.mode)

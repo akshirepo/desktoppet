@@ -17,8 +17,11 @@ public final class BehaviorExecutor {
     /// (about 113pt at the default scale) so a waiting corgi never sits under the cursor and takes its clicks.
     public var followDistance: CGFloat = 120
     public var catchRadius: CGFloat = 30
-    /// The ball has only just left your hand and can't be caught yet.
-    public var ballJustThrown = false
+    public var ballState = Ball.State.loose
+    /// You threw it, so once it's caught it comes back to you.
+    public var bringsBallBack = false
+    /// Called when it's there with the ball and holds it out to you.
+    public var onBallOffered: (() -> Void)?
     /// A visit goes after the cursor again only when it's farther off than this, and has stopped.
     public var visitReach: CGFloat = 420
     /// The cursor counts as stopped after this many steps without moving (half a second at 30 fps).
@@ -31,10 +34,13 @@ public final class BehaviorExecutor {
     /// and it has caught its breath, so a cursor that moves a little doesn't have it up and down.
     private static let caughtDistance: CGFloat = 30, chaseAgainDistance: CGFloat = 140, breatherSteps = 20
     private var breather: Int?
-    private enum BallPhase { case chasing, holding, dropping }
+    private enum BallPhase { case chasing, holding, bringing, dropping }
     /// How long it hangs in the air hugging the ball it caught, a little over a second.
     private static let hugSteps = 36
     private var hugged = 0
+    /// It doesn't run after you with the ball for longer than this.
+    private static let bringSteps = 420
+    private var brought = 0
     private var ballPhase: BallPhase = .chasing
     private var rng: any RandomNumberGenerator
     private var zoomDirection: CGFloat = 1
@@ -72,6 +78,7 @@ public final class BehaviorExecutor {
         carryingBall = false
         ballPhase = .chasing
         hugged = 0
+        brought = 0
         isVisiting = false
         stillSteps = 0
         breather = nil
@@ -141,7 +148,7 @@ public final class BehaviorExecutor {
             stepVisit(body: body, world: world, cursor: cursor)
             return false
         }
-        if b == .ballChase { return stepBallChase(body: body, world: world) }
+        if b == .ballChase { return stepBallChase(body: body, world: world, cursor: cursor) }
         if b == .hopToWindow {
             guard hopStarted else { return true }
             if let dir = hopDownDirection, body.mode == .grounded, let target = targetX {
@@ -396,14 +403,19 @@ public final class BehaviorExecutor {
     }
 
     /// Chase the ball (mouth 30pt above the feet), hug it, then come down with it right there, to play where it was
-    /// caught. Returns true when the ball is gone before the catch.
-    private func stepBallChase(body: Body, world: World) -> Bool {
+    /// caught. One you threw it brings back to you first. Returns true when the ball is gone before the catch.
+    private func stepBallChase(body: Body, world: World, cursor: CGPoint) -> Bool {
         switch ballPhase {
         case .chasing:
             guard body.mode == .roaming else { return false }
             guard let ball = ballPosition else { return true }
             let mouth = CGPoint(x: body.position.x, y: body.position.y + 30)
-            if !ballJustThrown && hypot(ball.x - mouth.x, ball.y - mouth.y) <= catchRadius {
+            if ballState == .inYourHand {
+                follow(cursor, body: body, world: world)        // it can hardly wait
+            } else if ballState == .offered {
+                body.hover()
+                body.face(toward: ball.x)
+            } else if ballState == .loose && hypot(ball.x - mouth.x, ball.y - mouth.y) <= catchRadius {
                 ballPhase = .holding
                 carryingBall = true
                 onBallCaught?()
@@ -416,9 +428,22 @@ public final class BehaviorExecutor {
         case .holding:
             body.hover()
             hugged += 1
-            guard hugged > Self.hugSteps else { return false }
-            body.stopRoaming(gently: true)
-            ballPhase = .dropping
+            guard hugged > (bringsBallBack ? Self.hugSteps / 3 : Self.hugSteps) else { return false }
+            if bringsBallBack {
+                ballPhase = .bringing
+                brought = 0
+            } else {
+                body.stopRoaming(gently: true)
+                ballPhase = .dropping
+            }
+        case .bringing:
+            brought += 1
+            guard follow(cursor, body: body, world: world) || brought > Self.bringSteps else { return false }
+            body.hover()
+            carryingBall = false
+            hugged = 0
+            ballPhase = .chasing
+            onBallOffered?()
         case .dropping:
             break
         }
