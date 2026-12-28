@@ -476,6 +476,80 @@
         "Baa! How do I look?",
         "Ooh, this one is pretty ♡"
       ]
+    },
+    {
+      "id": "music",
+      "label": "Your music comes on",
+      "icon": "note",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Ooh, this is my jam!",
+        "Turn it up!",
+        "My tail likes this one!"
+      ],
+      "sheep": [
+        "Ooh, I like this one.",
+        "What a cozy tune.",
+        "Can I listen too?"
+      ]
+    },
+    {
+      "id": "focusStart",
+      "label": "The focus timer starts",
+      "icon": "clock",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "{minutes} minutes! Let's go!",
+        "You work, I'll guard!",
+        "I can sit still. Watch me!"
+      ],
+      "sheep": [
+        "{minutes} cozy minutes.",
+        "You work, I'll read.",
+        "Quiet as a sheep, promise."
+      ]
+    },
+    {
+      "id": "focusDone",
+      "label": "The focus timer is up",
+      "icon": "clock",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "{minutes} minutes! Break time!",
+        "Done! Stretch with me?",
+        "You did it! Break?"
+      ],
+      "sheep": [
+        "{minutes} minutes! Stretch a bit?",
+        "Time's up. Well done ♡",
+        "Break time, you ♡"
+      ]
+    },
+    {
+      "id": "newYear",
+      "label": "The first of January",
+      "icon": "sparkles",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Happy New Year! Woof!",
+        "It's {year}! Happy New Year!"
+      ],
+      "sheep": [
+        "Happy New Year ♡",
+        "Baa! Happy {year} ♡"
+      ]
     }
   ]
 }

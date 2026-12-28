@@ -98,4 +98,12 @@ icon('ellipsis', [(union(ellipse(S / 2 - 104, S / 2, 36, 36), ellipse(S / 2, S /
 bowl = poly([(52, 196), (332, 196), (292, 316), (92, 316)], 14)
 food = ImageChops.subtract(ellipse(S / 2, 196, 120, 84), poly([(0, 200), (S, 200), (S, S), (0, S)], 1))
 icon('feed', [(food, TAN), (bowl, (255, 150, 170))], shine=(120, 232, 26, 12))
+heads = union(ellipse(S / 2 - 78, S / 2 + 92, 52, 40), ellipse(S / 2 + 86, S / 2 + 64, 52, 40))
+stems = union(poly([(130, 104), (158, 98), (158, 284), (130, 284)], 1), poly([(294, 70), (322, 64), (322, 256), (294, 256)], 1),
+              poly([(130, 100), (322, 60), (322, 112), (130, 152)], 1))
+icon('note', [(soften(union(heads, stems), 4), PLUM)])
+# An alarm clock with two bells, for when the focus timer is up.
+face, hands = ellipse(S / 2, S / 2 + 20, 92, 92), union(poly([(182, 144), (202, 144), (202, 222), (182, 222)], 2), poly([(184, 204), (250, 204), (250, 222), (184, 222)], 2))
+bells = union(place(ellipse(S / 2, S / 2, 70, 46), 1, -84, -106, 40), place(ellipse(S / 2, S / 2, 70, 46), 1, 84, -106, -40))
+icon('clock', [(bells, GOLD), (ellipse(S / 2, S / 2 + 20, 124, 124), CORAL), (face, (255, 246, 230)), (hands, PLUM)])
 print(sorted(os.listdir(out)))
