@@ -42,6 +42,13 @@ final class FilmTests: XCTestCase {
                         $0.pose(.refreshed, 2); $0.pose(.sit, 1) }),
             ("thirsty", { $0.pose(.idle, 1); $0.pose(.thirsty, 24); $0.pose(.idle, 1) }),
             ("happy", { $0.pose(.sit, 1); $0.pose(.happy, 12); $0.pose(.sit, 1) }),
+            ("pet", { set in
+                for (state, feeling) in [(AnimState.idle, AnimState.happy), (.idle, .wiggle), (.sit, .happy), (.sit, .wiggle), (.sleep, .happy)] {
+                    set.pose(state, 2)
+                    set.react(feeling)
+                    set.pose(state == .sleep ? .idle : state, state == .sleep ? 6 : 3)
+                }
+            }),
             ("kick", { $0.pose(.idle, 1); $0.pose(.kick, 30); $0.pose(.idle, 1) }),
             ("walk", { set in
                 set.pose(.idle, 1)
@@ -174,6 +181,9 @@ private final class Stage {
             return body.mode == .airborne ? .fall : body.mode == .roaming ? .roam : state
         }
     }
+
+    /// Petted.
+    func react(_ feeling: AnimState) { playback.requestReaction(feeling, mode: body.mode) }
 
     func walk(_ direction: CGFloat, speed: CGFloat, _ seconds: Double) {
         run(seconds) { [body, playback] _ in
