@@ -46,6 +46,8 @@ extension PetController {
     func meet(at x: CGFloat, facingRight: Bool, running: Bool, then pose: AnimState?) {
         if brain.current == .together { brain.extend(to: Self.longestScene) } else { take(.together, for: Self.longestScene) }
         stagePose = pose
+        // On its way already, so it can turn round the moment it's there.
+        if let pose { backend.prepare([.state(pose)]) }
         executor.meet(at: x, facingRight: facingRight, running: running)
     }
     /// It's told when it's over. This is for if it never is.

@@ -347,11 +347,16 @@ public final class Duo {
     }
 
     /// Where the left one goes so that the other fits in `gap` to its right, about halfway between where they are now.
-    private func place(gap: CGFloat, _ pets: [One]) -> CGFloat? {
+    private func place(gap: CGFloat, around x: CGFloat? = nil, _ pets: [One]) -> CGFloat? {
         guard let floor = pets[0].floor, floor.width >= gap + 8 else { return nil }
-        let middle = (pets[0].x + pets[1].x) / 2
+        let middle = x ?? (pets[0].x + pets[1].x) / 2
         return min(max(middle - gap / 2, floor.minX + 4), floor.maxX - 4 - gap)
     }
+
+    /// They give up on getting there after this long.
+    private static let longestWay: TimeInterval = 50
+    /// Farther than this it runs.
+    private static let far: CGFloat = 900
 
     /// How far apart their feet are when they're side by side at it.
     private static func gap(for scene: Scene) -> CGFloat {
@@ -368,16 +373,18 @@ public final class Duo {
         let gap = Self.gap(for: scene) * max(pets[0].scale, pets[1].scale)
         let length = random(scene == .nap ? 120...240 : 100...260)
         restUntil[scene] = now + scene.rest
-        if let host {
+        // With no room behind the one that has the TV, both take new places right there.
+        if let host, scene != .watchTV || floor.contains(x: pets[host].x - (pets[host].facingRight ? gap : -gap)) {
             let guest = 1 - host, ahead: CGFloat = pets[host].facingRight ? 1 : -1
             // The TV is in front of the one who has it, so the other sits behind. Otherwise they face each other.
             let front = pets[host].x + ahead * gap, back = pets[host].x - ahead * gap
             let spots = scene == .watchTV ? [back] : floor.contains(x: front) ? [front] : [back]
             guard let x = spots.first(where: floor.contains(x:)) else { return nil }
             story = Story(scene: scene, cast: [guest], lead: host, length: length)
-            return [.linger(host, for: length + 15), .go(guest, to: x, facingRight: x == back ? ahead > 0 : ahead < 0, running: false, then: nil)]
+            return [.linger(host, for: length + 15), .go(guest, to: x, facingRight: x == back ? ahead > 0 : ahead < 0,
+                                                         running: abs(x - pets[guest].x) > Self.far, then: nil)]
         }
-        guard let x = place(gap: gap, pets) else { return nil }
+        guard let x = place(gap: gap, around: host.map { pets[$0].x }, pets) else { return nil }
         let left = pets[0].x <= pets[1].x ? 0 : 1, right = 1 - left
         var story = Story(scene: scene, length: length)
         guard scene == .watchTV else {
@@ -424,6 +431,11 @@ public final class Duo {
         s.t += dt
         story = s
         if s.stage == .settled {
+            // You'd rather see something else.
+            if let wish = wanted, wish.scene != s.scene {
+                let cues = grant(wish, pets, setting)
+                if !cues.isEmpty { return cues }
+            }
             // The one with the TV got up, and took it along.
             if pets[s.lead].behavior != .watchTV, pets[1 - s.lead].behavior == .watchTV {
                 story = nil
@@ -435,7 +447,7 @@ public final class Duo {
         // You picked one of them up, or fed it, or it fell: the other one isn't left standing there.
         guard s.cast.allSatisfy({ pets[$0].behavior == .together }) else { return end(pets) }
         if s.scene?.hobby != nil, s.cast.count == 1, pets[s.lead].behavior != s.scene?.hobby { return end(pets) }
-        guard s.t < 25 else { return end(pets) }
+        guard s.t < (s.stage == .gathering ? Self.longestWay : 25) else { return end(pets) }
         switch s.stage {
         case .gathering:
             guard s.cast.allSatisfy({ pets[$0].isThere }) else { return [] }

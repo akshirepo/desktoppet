@@ -211,6 +211,37 @@ final class DuoTests: XCTestCase {
         XCTAssertFalse(pair.duo.sharesTV(guest))
     }
 
+    /// Tired of the show, you pick something else in the menu: they get up for it.
+    func testSomethingElseThanTV() {
+        for scene in [Duo.Scene.tag, .nuzzle, .read] {
+            let pair = Pair()
+            pair.duo.ask(for: .watchTV)
+            pair.run(20) { pair.pets.allSatisfy { $0.behavior == .watchTV } }
+            pair.run(3)
+            pair.duo.ask(for: scene)
+            pair.tick()
+            XCTAssertTrue(pair.duo.isPlaying, scene.rawValue)
+            XCTAssertTrue(pair.duo.doing.hasPrefix(scene.rawValue), pair.duo.doing)
+            pair.run(3)
+            XCTAssertFalse(pair.pets.contains { $0.behavior == .watchTV })
+            XCTAssertFalse(pair.duo.sharesTV(0) || pair.duo.sharesTV(1))
+        }
+    }
+
+    /// At home by the edge of the screen there's no room behind the one with the TV, so they shift a little.
+    func testOneTVByTheEdgeOfTheScreenToo() {
+        let pair = Pair([1380, 700])
+        pair.run(1)
+        pair.pets[0].facingRight = false
+        pair.does(0, .watchTV)
+        pair.run(0.2)
+        pair.does(1, .watchTV)
+        pair.run(20)
+        XCTAssertEqual(pair.pets.map(\.behavior), [.watchTV, .watchTV])
+        XCTAssertNotEqual(pair.duo.sharesTV(0), pair.duo.sharesTV(1))
+        XCTAssertTrue(pair.pets.allSatisfy { $0.x > 1300 && $0.x <= 1400 }, "\(pair.pets.map(\.x))")
+    }
+
     func testNoSecondTV() {
         let pair = Pair()
         pair.run(1)
