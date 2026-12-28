@@ -4,7 +4,7 @@ import CoreGraphics
 import Foundation
 
 public enum AnimState: String, CaseIterable, Codable {
-    case idle, walk, run, sit, sleep, eat, beg, dangle, fall, land, wiggle, bath, fetch
+    case idle, walk, run, sit, sleep, eat, beg, fall, land, wiggle, bath, fetch
     case wave, back, read, readSleep, music, watch, yawn, scared, happy, holdBall, kick, roam
     case clingSit, clingHang, clingPeek, clingLeft, clingRight, letGo, drink, thirsty, refreshed
     /// The same eating and drinking loops with the bowl half empty and empty.
@@ -170,7 +170,6 @@ public func animState(for behavior: Behavior, mode: BodyMode, isMoving: Bool,
     case .bath: return .bath
     case .fetch: return .fetch
     case .greet, .wave: return .wave
-    case .dangle: return .dangle
     case .fall: return .fall
     case .turnAround: return .back
     case .read: return .read
