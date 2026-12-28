@@ -202,7 +202,8 @@ final class Household: SceneInputHandler {
 
     private func follow(_ cue: Duo.Cue) {
         switch cue {
-        case .go(let i, let x, let facingRight, let running): pets[i].meet(at: x, facingRight: facingRight, running: running)
+        case .go(let i, let x, let facingRight, let running, let pose):
+            pets[i].meet(at: x, facingRight: facingRight, running: running, then: pose)
         case .pose(let i, let pose): pets[i].strike(pose)
         case .getSet(let i, let next): pets[i].getSet(for: next)
         case .begin(let i, let b, let seconds): pets[i].take(b, for: seconds)
@@ -212,6 +213,7 @@ final class Household: SceneInputHandler {
         case .hearts:
             pets.forEach { $0.heartsForTheOther() }
             pets[0].sounds.play(.happy)
+        case .cheer(let i): pets[i].backend.want("hop")
         case .tagged(let i):
             pets[i].tagged()
             pets[1 - i].sounds.play(pets[1 - i].petSound)

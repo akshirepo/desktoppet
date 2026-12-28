@@ -10,7 +10,7 @@ extension PetController {
         var one = Duo.One(behavior: brain.current, x: body.position.x, floor: grounded ? body.standingOn : nil)
         let senses = senses(at: now), up = mind.isUpForIt(senses)
         one.facingRight = body.facingRight
-        one.isAtEase = up.quiet && stagePose == nil
+        one.isAtEase = up.quiet
         one.isFree = up.lively && senses.idleSeconds < 120
         one.isMoving = body.isMoving
         one.isThere = grounded && brain.current == .together && executor.isAtMeeting
@@ -43,9 +43,9 @@ extension PetController {
         beginBehavior(b)
     }
 
-    func meet(at x: CGFloat, facingRight: Bool, running: Bool) {
+    func meet(at x: CGFloat, facingRight: Bool, running: Bool, then pose: AnimState?) {
         if brain.current == .together { brain.extend(to: Self.longestScene) } else { take(.together, for: Self.longestScene) }
-        stagePose = nil
+        stagePose = pose
         executor.meet(at: x, facingRight: facingRight, running: running)
     }
     /// It's told when it's over. This is for if it never is.

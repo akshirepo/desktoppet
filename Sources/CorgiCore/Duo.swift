@@ -92,8 +92,8 @@ public final class Duo {
     }
 
     public enum Cue: Equatable {
-        /// Off to `x`, on foot or running, and then it turns that way.
-        case go(Int, to: CGFloat, facingRight: Bool, running: Bool)
+        /// Off to `x`, on foot or running. There it turns that way and waits, in this pose if there is one.
+        case go(Int, to: CGFloat, facingRight: Bool, running: Bool, then: AnimState?)
         case pose(Int, AnimState)
         /// Hold still as soon as you can, all set for this one. Nil: carry on as usual.
         case getSet(Int, AnimState?)
@@ -104,6 +104,8 @@ public final class Duo {
         case linger(Int, for: TimeInterval)
         case say(Int, mood: String)
         case hearts
+        /// It hops for joy as soon as it can.
+        case cheer(Int)
         case tagged(Int)
         case ballOut(of: Int)
         case kicked(Int)
@@ -340,7 +342,8 @@ public final class Duo {
         let between = scene == .nuzzle ? 0 : CGFloat(random(120...170)) * pets[0].scale
         guard let x = place(gap: a + b + between, pets) else { return nil }
         story = Story(scene: scene, lead: chance(0.5) ? left : right, left: 4 + Int(random(0...4.99)))
-        return [.go(left, to: x, facingRight: true, running: false), .go(right, to: x + a + b + between, facingRight: false, running: false)]
+        return [.go(left, to: x, facingRight: true, running: false, then: .ready),
+                .go(right, to: x + a + b + between, facingRight: false, running: false, then: .ready)]
     }
 
     /// Where the left one goes so that the other fits in `gap` to its right, about halfway between where they are now.
@@ -372,19 +375,21 @@ public final class Duo {
             let spots = scene == .watchTV ? [back] : floor.contains(x: front) ? [front] : [back]
             guard let x = spots.first(where: floor.contains(x:)) else { return nil }
             story = Story(scene: scene, cast: [guest], lead: host, length: length)
-            return [.linger(host, for: length + 15), .go(guest, to: x, facingRight: x == back ? ahead > 0 : ahead < 0, running: false)]
+            return [.linger(host, for: length + 15), .go(guest, to: x, facingRight: x == back ? ahead > 0 : ahead < 0, running: false, then: nil)]
         }
         guard let x = place(gap: gap, pets) else { return nil }
         let left = pets[0].x <= pets[1].x ? 0 : 1, right = 1 - left
         var story = Story(scene: scene, length: length)
         guard scene == .watchTV else {
             self.story = story
-            return [.go(left, to: x, facingRight: true, running: false), .go(right, to: x + gap, facingRight: false, running: false)]
+            return [.go(left, to: x, facingRight: true, running: false, then: nil),
+                    .go(right, to: x + gap, facingRight: false, running: false, then: nil)]
         }
         let toTheRight = chance(0.5)
         story.lead = toTheRight ? right : left
         self.story = story
-        return [.go(left, to: x, facingRight: toTheRight, running: false), .go(right, to: x + gap, facingRight: toTheRight, running: false)]
+        return [.go(left, to: x, facingRight: toTheRight, running: false, then: nil),
+                .go(right, to: x + gap, facingRight: toTheRight, running: false, then: nil)]
     }
 
     private func comeOver(_ i: Int, _ pets: [One]) -> [Cue] {
@@ -392,7 +397,7 @@ public final class Duo {
         let other = pets[1 - i], side: CGFloat = pets[i].x > other.x ? 1 : -1, gap = 74 * other.scale
         guard let x = [other.x + side * gap, other.x - side * gap].first(where: floor.contains(x:)) else { return [] }
         story = Story(scene: nil, cast: [i], lead: i)
-        return [.go(i, to: x, facingRight: x < other.x, running: abs(x - pets[i].x) > 120)]
+        return [.go(i, to: x, facingRight: x < other.x, running: abs(x - pets[i].x) > 120, then: nil)]
     }
 
     // MARK: Scenes
@@ -442,7 +447,7 @@ public final class Duo {
             return end(pets, chance(0.5) ? [.say(s.lead, mood: "friend")] : [])
         case .dropping: return drop(s, pets)
         case .passing: return pass(dt, s, pets)
-        case .cheering: return s.t > 1.6 ? end(pets) : []
+        case .cheering: return s.t > 1.8 ? end(pets) : []
         case .running, .tagging: return chase(s, pets)
         case .greeting, .settled: return []
         }
@@ -463,7 +468,7 @@ public final class Duo {
         }
         enter(scene == .pass ? .dropping : .facing)
         story?.length = random(1...1.8)
-        return [.pose(0, .ready), .pose(1, .ready)] + (scene == .pass ? [.ballOut(of: s.lead)] : [])
+        return scene == .pass ? [.ballOut(of: s.lead)] : []
     }
 
     // MARK: Noses
@@ -492,8 +497,8 @@ public final class Duo {
         }
         guard s.done, pets.allSatisfy(\.isDone) else { return cues }
         enter(.parting)
-        story?.length = random(0.8...1.6)
-        return [.pose(0, .ready), .pose(1, .ready)]
+        story?.length = random(1.4...2)
+        return [.pose(0, .ready), .pose(1, .ready), .cheer(chance(0.5) ? 0 : 1)]
     }
 
     // MARK: The ball
@@ -531,7 +536,7 @@ public final class Duo {
             if r.kick <= 0 {
                 rally = nil
                 enter(.cheering)
-                return cues + [.enjoyed(0), .enjoyed(1), .getSet(0, nil), .getSet(1, nil)]
+                return cues + [.enjoyed(0), .enjoyed(1), .getSet(0, nil), .getSet(1, nil), .cheer(0), .cheer(1)]
             }
         } else if !r.isKicking, r.kick <= pets[r.kicker].contact {
             if pets[r.kicker].isReady {
@@ -564,18 +569,20 @@ public final class Duo {
         story = Story(scene: .tag, stage: .running, lead: first, left: 2 + Int(random(0...2.99)))
         // The other one only looks up for now.
         let other = 1 - first
-        return [.go(other, to: pets[other].x, facingRight: pets[first].x > pets[other].x, running: true)] + run(first, pets)
+        return [.go(other, to: pets[other].x, facingRight: pets[first].x > pets[other].x, running: true, then: .ready)] + run(first, pets)
     }
 
-    /// Off it goes, to where there's most room, past the other one if need be.
+    /// Off it goes, away from the other one, or right past it when there's no room on that side.
     private func run(_ runner: Int, _ pets: [One]) -> [Cue] {
         guard let floor = pets[runner].floor else { return end(pets) }
-        let x = pets[runner].x, toRight = floor.maxX - x > x - floor.minX
-        let room = (toRight ? floor.maxX - x : x - floor.minX) - 70
+        let x = pets[runner].x, right = floor.maxX - x - 70, left = x - floor.minX - 70
+        let isOnTheRight = x > pets[1 - runner].x
+        let toRight = max(right, left) < 220 || (isOnTheRight ? right : left) < 220 ? right > left : isOnTheRight
+        let room = toRight ? right : left
         let far = min(CGFloat(random(260...620)), max(60, room))
         let target = x + (toRight ? far : -far)
         story?.target = target
-        return [.go(runner, to: target, facingRight: toRight, running: true)]
+        return [.go(runner, to: target, facingRight: toRight, running: true, then: .ready)]
     }
 
     private func chase(_ s: Story, _ pets: [One]) -> [Cue] {
@@ -586,13 +593,13 @@ public final class Duo {
                 guard s.t > 0.35 else { return [] }
                 story?.done = true
                 let behind: CGFloat = pets[chaser].x < s.target ? -1 : 1
-                return [.go(chaser, to: s.target + behind * 70 * pets[chaser].scale, facingRight: behind < 0, running: true)]
+                return [.go(chaser, to: s.target + behind * 70 * pets[chaser].scale, facingRight: behind < 0, running: true, then: .ready)]
             }
             guard pets[chaser].isThere, pets[runner].isThere else { return [] }
             enter(.tagging)
             story?.left -= 1
             // Caught, it turns round to see who it was.
-            return [.tagged(runner), .go(runner, to: pets[runner].x, facingRight: pets[chaser].x > pets[runner].x, running: true)]
+            return [.tagged(runner), .go(runner, to: pets[runner].x, facingRight: pets[chaser].x > pets[runner].x, running: true, then: .ready)]
         }
         guard s.t > (s.left > 0 ? 0.55 : 0.9) else { return [] }
         guard s.left > 0 else {

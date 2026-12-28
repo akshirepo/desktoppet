@@ -13,6 +13,7 @@ private final class Pair {
     private var goals: [(x: CGFloat, right: Bool, speed: CGFloat)?] = [nil, nil]
     private(set) var poses: [(pose: AnimState?, since: Double)] = [(nil, 0), (nil, 0)]
     private var isSet = [false, false]
+    private var next: [AnimState?] = [nil, nil]
     private var left: [Double] = [.infinity, .infinity]
 
     init(_ xs: [CGFloat] = [300, 700], seed: UInt64 = 1, _ behaviors: [Behavior] = [.idle, .idle]) {
@@ -48,6 +49,7 @@ private final class Pair {
                 pets[i].x = pets[i].isMoving ? pets[i].x + (dx < 0 ? -step : step) : g.x
                 pets[i].facingRight = pets[i].isMoving ? dx > 0 : g.right
                 pets[i].isThere = !pets[i].isMoving
+                if pets[i].isThere { poses[i] = (next[i], time) }
             }
             let into = time - poses[i].since
             pets[i].isDone = (poses[i].pose == .nuzzle && into > 2.7) || (poses[i].pose == .pass && into > 1.125)
@@ -61,10 +63,11 @@ private final class Pair {
 
     private func follow(_ cue: Duo.Cue) {
         switch cue {
-        case .go(let i, let x, let right, let running):
+        case .go(let i, let x, let right, let running, let pose):
             if pets[i].behavior != .together { does(i, .together) }
             pets[i].isThere = false
             poses[i] = (nil, time)
+            next[i] = pose
             goals[i] = (x, right, running ? 240 : 70)
         case .pose(let i, let pose): poses[i] = (pose, time)
         case .getSet(let i, let pose): isSet[i] = pose != nil
@@ -162,7 +165,7 @@ final class DuoTests: XCTestCase {
             let tagged = pair.log.compactMap { if case .tagged(let i) = $0.cue { return i } else { return nil } }
             XCTAssertTrue((2...4).contains(tagged.count))
             for (a, b) in zip(tagged, tagged.dropFirst()) { XCTAssertNotEqual(a, b) }
-            for case .go(_, let x, _, _) in pair.log.map(\.cue) { XCTAssertTrue(Pair.floor.contains(x: x)) }
+            for case .go(_, let x, _, _, _) in pair.log.map(\.cue) { XCTAssertTrue(Pair.floor.contains(x: x)) }
         }
     }
 
@@ -292,7 +295,7 @@ final class DuoTests: XCTestCase {
                 }
                 seen.insert(pair.duo.doing.components(separatedBy: " ")[0])
             }
-            let gatherings = pair.count { if case .go(0, _, _, false) = $0 { return true } else { return false } }
+            let gatherings = pair.count { if case .go(0, _, _, false, _) = $0 { return true } else { return false } }
             XCTAssertLessThan(gatherings, 140, "in three hours")
             XCTAssertGreaterThan(gatherings, 15)
         }

@@ -35,6 +35,8 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     /// Where it touches the other pet or the ball in this pose, relative to the feet and facing right, and how long after
     /// it starts. Nil when it has no art for that.
     func meeting(in state: AnimState) -> (at: CGPoint, after: TimeInterval)?
+    /// It does that act of the pose it's in as soon as it can.
+    func want(_ act: String)
     /// The cursor came by on that side.
     func notice(_ toward: Toward)
     /// You're talking: it looks up and listens until you're done, if its pose has a way to.

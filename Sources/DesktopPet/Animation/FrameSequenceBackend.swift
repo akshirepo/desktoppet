@@ -308,6 +308,8 @@ final class FrameSequenceBackend: AnimationBackend {
         return (point, clip.spec.touchesAfter)
     }
 
+    func want(_ act: String) { pose.flatMap { lives[$0] }?.want(act) }
+
     func notice(_ toward: Toward) { pose.flatMap { lives[$0] }?.notice(toward) }
 
     func listen(_ on: Bool) {
