@@ -1,6 +1,6 @@
 # DesktopPet
 
-A little pixel-art pet that lives on your Mac. Pick a corgi or a sheep. It wanders along the bottom of your screen, hops onto windows, hangs off their edges, and has needs you look after: hunger, thirst, happiness, energy and cleanliness.
+A little pixel-art pet that lives on your Mac. Pick a corgi or a sheep, or have both. It wanders along the bottom of your screen, hops onto windows, hangs off their edges, and has needs you look after: hunger, thirst, happiness, energy and cleanliness.
 
 ## Requirements
 
@@ -34,6 +34,7 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
   - *spin*, from level 2: circle once around it with the cursor
   - *roll over*, from level 4: go over its head to the other side and back
   - *backflip*, from level 7: go from the pet straight up past its head, twice, fast
+- **Have both out:** pick **Character > Both** and the corgi and the sheep share your screen. They touch noses, pass a ball to and fro, play tag, watch one TV together, nap head to head, read and listen to music side by side. They come up with it themselves, more of it when you're not busy. **Together** in the menu asks for one of these now. Pet one and the other comes over for its share; teach one a trick and the other may have a go too. Each keeps its own name, needs and level, and they take turns asking for things.
 - **Change the channel:** click its TV. See [below](#whats-on-tv) for putting your own shows on.
 - **Pick it up:** drag it anywhere. Drop it next to a window and it holds on:
   - just above a window's top edge: sits on the edge with its legs dangling
@@ -70,7 +71,8 @@ Click the menu bar icon (its face, with its eyes closed while it sleeps) or righ
 - **Focus Timer:** 15, 25 or 50 minutes, and **Stop** while it runs
 - **Stats:** need levels and how long you've been together
 - **Rename:** give the current pet a name
-- **Character:** switch between the corgi and the sheep. Each pet has its own name and stats.
+- **Character:** the corgi, the sheep or both. Each pet has its own name and stats. With both out, the menu bar menu is for the two of them, and right-clicking one is for just that one.
+- **Together:** what the two can do together, when both are out
 - **Speech Bubbles:** ten looks (soft colors, a dark one, a cloud, a comic strip and pixels) and eight fonts, in any mix. The pet shows you each one as you pick it.
 - **Ask for Care:** let it ask for what it needs: coming to your cursor, begging, and "I'm hungry" bubbles. Turn it off and it stops asking; its needs still show in **Stats**. On by default.
 - **Sign-in reminder:** if you sign in somewhere with a short-lived SSH certificate, it can tell you before that runs out. See [below](#sign-in-reminder).
@@ -125,6 +127,8 @@ An act named `listen` is what it does while you talk. `"hold": [19, 73]` marks t
 
 `ball` is the ball it plays with: `"ball": {"picture": "ball.png", "held": [317, 165], "after": 0.29}`. The app throws that picture. `held` is where its paws close on it in `pair:roam>holdBall`, in `idle` canvas pixels, and `after` how many seconds into that bridge the drawn ball is there; until then the app's own moves to that spot. Leave both out for a pack that doesn't draw the catch, and `ball` out for a plain red ball.
 
+For two pets out together a pack needs `ready` (standing, facing the other), `nuzzle` and `pass`, which start and end on the first `ready` frame, and `watchAlong`, watching a TV that the other one put up. `"meet": [320, 168]` is where `nuzzle` touches the other's nose, or where the ball is when `pass` kicks it, in canvas pixels, and `"touch": [25, 48]` the first and last frame it touches. A pack without one of these leaves that out.
+
 `screen`, on the `watch` state, is where the TV's screen is: `"screen": {"corners": [[258, 162], [386, 154], [386, 244], [258, 238]], "on": 16}`. The corners are canvas pixels, clockwise from the top left, and `on` is the frame of `enter:watch` in which the picture comes on. Leave it out for a pack without a TV.
 
 Edge peeking uses the states `peekEdge` (on the floor) and `holdEdge` (hanging on higher up) with the bridges `enter:peekEdge`, `exit:peekEdge`, `enter:holdEdge` and `exit:holdEdge`. Draw them facing right, peeking in from the **left** screen edge, with the same canvas size and anchor as `idle`. `enter:peekEdge` starts on the idle frame and ends on the first `peekEdge` frame; `enter:holdEdge` starts on the first `scared` frame (the pose it has while you carry it) and ends on the first `holdEdge` frame. The exits can be the entries reversed, but a pet that walks behind the edge should walk out facing the other way, so the sheep has its own. A pack without these states just lands normally when dropped by an edge.
@@ -143,12 +147,12 @@ swift test           # tests for the core logic (needs Xcode for XCTest on macOS
 
 `WorkdayTests` lives through nine-hour workdays with `PetMind` and prints how they went: how often it came over, how long it stuck with things, how long before it first asked. Run it after changing how often it does anything (`swift test --filter WorkdayTests`).
 
-With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` also runs the app-side tests, which draw the pet off-screen. `FILM=/tmp/film swift test --filter FilmTests` films it moving, without a window: a folder of PNGs per scene (`SCENES=walk,sleep` for just those, `SHOWS=` a folder of GIFs for the TV).
+With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test` also runs the app-side tests, which draw the pet off-screen. `FILM=/tmp/film swift test --filter FilmTests` films it moving, without a window: a folder of PNGs per scene (`SCENES=walk,sleep` for just those, `SCENES=both-tag` for the two of them, `SHOWS=` a folder of GIFs for the TV).
 
 Debugging aids:
 
 - **Debug Overlay:** open the menu with Option held to get it.
-- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), `ending`, `ended` and `back` (the visits about a sign-in), `focus` (the timer is up), `tv`, `fling`, `fetch`, `tickle`, `talk` (you dictate for eight seconds), `music` (yours is on for 25) or `newyear`. Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
+- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), `ending`, `ended` and `back` (the visits about a sign-in), `focus` (the timer is up), `tv`, `fling`, `fetch`, `tickle`, `talk` (you dictate for eight seconds), `music` (yours is on for 25), `newyear`, `lowbattery`, `lastbattery`, a trick (`paw`, `spin`, `roll`, `flip`) or, with both pets out, `both` and what they should do (`both nuzzle`, `pass`, `tag`, `watchTV`, `read`, `music`, `nap`). Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
 - **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks (with what the system took long to answer, when that was it) and update checks.
 - **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds. `scripts/update.sh APP FOLDER` is the update itself. It works in `~/Library/Caches/DesktopPet/Source` and writes to `~/Library/Logs/DesktopPet/update.log`.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
