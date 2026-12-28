@@ -30,6 +30,12 @@ public enum Bridge {
     public static func exit(_ s: AnimState) -> String { "exit:\(s.rawValue)" }
     /// A direct bridge between two specific activities, e.g. "pair:walk>fetch".
     public static func pair(_ a: AnimState, _ b: AnimState) -> String { "pair:\(a.rawValue)>\(b.rawValue)" }
+    /// From one way of getting along to another, like a walk that breaks into a run: it keeps going meanwhile.
+    public static func travels(_ name: String) -> Bool { travelling.contains(name) }
+    private static let travelling: Set<String> = {
+        let moving: [AnimState] = [.walk, .run, .fetch, .roam]
+        return Set(moving.flatMap { a in moving.map { pair(a, $0) } })
+    }()
 
     static func hubName(_ s: AnimState) -> String { s == .idle ? "stand" : s.rawValue }
 }

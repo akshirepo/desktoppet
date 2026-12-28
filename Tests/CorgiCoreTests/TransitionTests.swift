@@ -288,6 +288,25 @@ final class TransitionTests: XCTestCase {
         XCTAssertEqual(g.plan(from: .fetch, to: .walk), [])
     }
 
+    /// Breaking into a run isn't a stop: it keeps going, and finishes the change once it's begun.
+    func testChangingPaceItKeepsGoing() throws {
+        let b = TimelineBackend()
+        let p = AnimationPlayback(backend: b, graph: TransitionGraph(bridges: ["pair:walk>run", "pair:run>kick", "exit:run"]))
+        p.update(.walk, mode: .grounded, for: .zoomies)
+        p.update(.run, mode: .grounded, for: .zoomies)
+        p.advance(dt: 5, mode: .grounded)                       // the step it was taking
+        XCTAssertEqual(b.bridges, ["pair:walk>run"])
+        XCTAssertFalse(p.holdsGroundedMotion(in: .grounded))
+        p.update(.idle, mode: .grounded, for: .zoomies)         // slowed down for a turn, say
+        XCTAssertEqual(b.bridges, ["pair:walk>run"])
+        try XCTUnwrap(b.bridgeDone.last)()
+        XCTAssertEqual(b.played.last, .run)
+        p.update(.kick, mode: .grounded, for: .playBall)
+        p.advance(dt: 5, mode: .grounded)
+        XCTAssertEqual(b.bridges.last, "pair:run>kick")
+        XCTAssertTrue(p.holdsGroundedMotion(in: .grounded), "it brakes for the ball")
+    }
+
     /// Catching the ball in the air: holding it has no posture, and the catch is still drawn.
     func testPairBridgesWorkForPosesWithoutAPosture() {
         XCTAssertNil(Posture.defaults[.holdBall])

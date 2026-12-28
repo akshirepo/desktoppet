@@ -156,13 +156,22 @@ public final class AnimationPlayback {
     }
 
     /// Pause only the grounded behavior clock and its locomotion command, never gravity.
-    /// Also true while a one-shot step (sitting down, getting up, a yawn) plays, so it doesn't slide.
+    /// Also true while a one-shot step (sitting down, getting up, a yawn) plays, so it doesn't slide. Breaking into a
+    /// run isn't one of those: it runs on.
     public func holdsGroundedMotion(in mode: BodyMode) -> Bool {
-        guard mode == .grounded || mode == .roaming else { return false }
         if mode == .grounded && reaction?.mode == .grounded { return true }
-        switch transition.flatMap({ $0.isWaiting ? $0.steps.first ?? $0.current : $0.current }) {
-        case .once?, .bridge?: return true
-        default: return false
+        guard let step = oneShot(in: mode) else { return false }
+        if case .bridge(let name, _) = step { return !Bridge.travels(name) }
+        return true
+    }
+
+    /// The step on screen that plays once, from start to end.
+    private func oneShot(in mode: BodyMode) -> TransitionStep? {
+        guard mode == .grounded || mode == .roaming else { return nil }
+        let step = transition.flatMap { $0.isWaiting ? $0.steps.first ?? $0.current : $0.current }
+        switch step {
+        case .once?, .bridge?: return step
+        default: return nil
         }
     }
 
@@ -177,7 +186,7 @@ public final class AnimationPlayback {
                 transition?.purpose = purpose
                 return
             }
-            if let purpose, t.purpose == purpose, holdsGroundedMotion(in: mode) { return }
+            if let purpose, t.purpose == purpose, oneShot(in: mode) != nil { return }
             // Changed its mind halfway: plan again from the pose on screen.
             transition = nil
         } else if state == currentState {
