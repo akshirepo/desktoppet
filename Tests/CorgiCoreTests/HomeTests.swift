@@ -24,6 +24,16 @@ final class HomeTests: XCTestCase {
         XCTAssertEqual(home.spot, CGPoint(x: 1360, y: 70))
     }
 
+    func testTheSecondPetLivesNextDoorUntilTheCornerIsFree() {
+        let home = HomeTracker(clock: FakeClock())
+        home.isNextDoor = true
+        home.setScreens([screen0], mainIndex: 0)
+        XCTAssertEqual(home.spot?.x, 1440 - 80 - 260)
+        home.isNextDoor = false
+        home.setScreens([screen0], mainIndex: 0)
+        XCTAssertEqual(home.spot?.x, 1440 - 80)
+    }
+
     func testHomeMovesWhenItsMonitorIsUnplugged() {
         let home = HomeTracker(clock: FakeClock())
         home.setScreens([screen0, screen1], mainIndex: 1)

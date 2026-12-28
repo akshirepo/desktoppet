@@ -77,20 +77,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// Puts these pets on the screen, the leading one first, and the others away.
     func bringOut(_ characters: [Character]) {
-        let before = residents
-        residents = characters.map { c in before.first { $0.character == c } ?? Resident(c, in: household) }
-        for old in before where !residents.contains(where: { $0 === old }) {
+        for old in residents where !characters.contains(old.character) {
             old.save()
             household.remove(old.pet)
         }
-        for new in residents where !before.contains(where: { $0 === new }) {
+        let staying = residents.filter { characters.contains($0.character) }
+        // One at a time: the next one looks for a place beside those that are there.
+        residents = characters.map { c in
+            if let there = staying.first(where: { $0.character == c }) { return there }
+            let new = Resident(c, in: household)
             new.pet.applyProfile(profile)
             new.pet.mind.launched(after: new.awaySeconds)
             household.add(new.pet)
-            askForName(of: new.character)
+            askForName(of: c)
+            return new
         }
         household.lead(with: lead)
         if let focus = profile.focus, lead.mind.focus == nil { _ = lead.mind.startFocus(focus, settles: false) }
+        // The menu still holds on to the ones that have gone.
+        DispatchQueue.main.async { [weak self] in self?.statusItem.menu.map { self?.menuNeedsUpdate($0) } }
     }
 
     /// The first time a pet is out, once you've had a moment to look at it.
@@ -354,10 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 (trick, those.filter { $0.needs.level >= trick.level }.map { $0.needs.tries(of: trick) }.max())
             },
             askForTrick: { trick in
-                for pet in pets {
-                    pet.mind.wake()
-                    pet.ask(for: trick)
-                }
+                for pet in pets { pet.wish(for: trick) }
             },
             together: household.together,
             playTogether: { [weak self] in self?.household.play($0) },

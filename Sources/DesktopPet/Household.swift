@@ -165,7 +165,9 @@ final class Household: SceneInputHandler {
 
     private func pairUp() {
         if ballNode != nil { putBallAway() }
-        for pet in pets where pet.brain.current == .together { pet.brain.finishCurrent() }
+        // Nobody is left standing there, or looking at a TV that's gone.
+        for pet in pets where pet.brain.current == .together || pet.sharesTV { pet.brain.finishCurrent() }
+        for (i, pet) in pets.enumerated() { pet.live(nextDoor: i > 0) }
         duo = pets.count == 2 ? Duo() : nil
         scenes = pets.dropFirst().reduce(pets.first?.scenes ?? []) { $0.intersection($1.scenes) }
     }

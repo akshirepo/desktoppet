@@ -18,14 +18,37 @@ extension PetController {
 
     func watchHand(_ cursor: CGPoint, now: CFTimeInterval) {
         guard !dragging, pressPoint == nil, peek == nil else { return }
-        if let trick = signs.feel(cursor, pet: hitRect, at: now) { ask(for: trick) }
+        guard let trick = signs.feel(cursor, pet: hitRect, at: now) else { return }
+        // That it has to grow into it is worth hearing once. It may not even have been meant as a sign.
+        guard needs.level >= trick.level || now - tooYoungAt > 90 else { return }
+        ask(for: trick)
     }
 
-    func ask(for trick: Trick) {
-        guard peek == nil else { return }
-        switch mind.asked(for: trick, senses(at: CACurrentMediaTime())) {
-        case .busy: break
+    /// You picked it in the menu. It comes out from behind the edge or off its window for it first.
+    func wish(for trick: Trick) {
+        comeDown()
+        wished = (trick, CACurrentMediaTime() + 20)
+    }
+
+    /// As soon as it has all four on the floor, or its mouth free.
+    func tryTrick(now: CFTimeInterval) {
+        guard let wish = wished else { return }
+        if now > wish.until {
+            wished = nil
+            wonder()
+        } else if body.mode == .grounded, !dragging, ask(for: wish.trick, plainly: true) {
+            wished = nil
+        }
+    }
+
+    /// False when it's in the middle of something.
+    @discardableResult
+    func ask(for trick: Trick, plainly: Bool = false) -> Bool {
+        guard peek == nil else { return false }
+        switch mind.asked(for: trick, senses(at: CACurrentMediaTime()), plainly: plainly) {
+        case .busy: return false
         case .tooYoung(let level):
+            tooYoungAt = CACurrentMediaTime()
             wonder()
             say(mood: "trickLater", ["level": String(level)])
         case .tries(let event):
@@ -33,6 +56,7 @@ extension PetController {
             trickSince = nil
             perform(event)
         }
+        return true
     }
 
     /// Goes on to something else once the trick has been played, or after a moment of looking puzzled.

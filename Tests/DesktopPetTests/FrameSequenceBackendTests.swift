@@ -171,6 +171,7 @@ final class FrameSequenceBackendTests: XCTestCase {
 
             let art: [Art] = [.state(.ready)], asked = Date()
             while !backend.prepare(art), Date().timeIntervalSince(asked) < 10 { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+            RunLoop.main.run(until: Date().addingTimeInterval(1))          // the way it turns round comes a little later
             backend.play(.ready)
             driver.advance(1)
             XCTAssertFalse(backend.isWaiting, "\(pack) breathes while nobody waits for it")

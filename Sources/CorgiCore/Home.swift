@@ -6,6 +6,8 @@ import Foundation
 public struct HomeConfig {
     /// Home sits this far left of the main screen's right edge.
     public var insetFromRight: CGFloat = 80
+    /// And the second pet's home this far left of the first one's.
+    public var nextDoor: CGFloat = 260
     /// Within this many points of the spot (on the same floor) counts as home.
     public var radius: CGFloat = 40
 
@@ -17,6 +19,8 @@ public final class HomeTracker {
     public let config: HomeConfig
     let clock: Clock
     public private(set) var spot: CGPoint?
+    /// It lives next to another pet, which has the corner.
+    public var isNextDoor = false
     private var awaySince: Date?
 
     public init(clock: Clock, config: HomeConfig = .init()) {
@@ -32,7 +36,7 @@ public final class HomeTracker {
             return
         }
         let vf = visibleFrames.indices.contains(mainIndex) ? visibleFrames[mainIndex] : visibleFrames[0]
-        let desired = CGPoint(x: vf.maxX - config.insetFromRight, y: vf.minY)
+        let desired = CGPoint(x: vf.maxX - config.insetFromRight - (isNextDoor ? config.nextDoor : 0), y: vf.minY)
         spot = nearestPoint(to: desired, in: placementRects([vf], bounds: bodyBounds))
     }
 

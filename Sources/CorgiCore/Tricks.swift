@@ -80,14 +80,19 @@ public struct HandSigns {
     static let within: TimeInterval = 2.4, quick: TimeInterval = 1.3
     /// Not twice from one movement that goes on a little.
     static let again: TimeInterval = 1.5
+    /// How far up counts as past its head, from its middle and for its height. Stroking it doesn't get there.
+    private static let overhead: CGFloat = 0.75
     private static let signs: [([Zone], Trick)] = {
         let round: [Zone] = [.left, .above, .right, .below]
         let ways = [round, round.reversed()].flatMap { way in (0..<4).map { i in (0...4).map { way[(i + $0) % 4] } } }
-        return ways.map { ($0, .spin) } + [([.left, .above, .right, .above, .left], .roll), ([.right, .above, .left, .above, .right], .roll),
-                                           ([.middle, .above, .middle, .above], .flip)]
+        return ways.map { ($0, .spin) } + [([.left, .above, .right, .above, .left], .roll), ([.right, .above, .left, .above, .right], .roll)]
     }()
+    private static let upTwice: [Zone] = [.middle, .above, .middle, .above]
 
-    private var been: [(zone: Zone, at: TimeInterval)] = []
+    private typealias Path = [(zone: Zone, at: TimeInterval)]
+    private var been: Path = []
+    /// The same, with only what's well over its head counting as above it.
+    private var jumped: Path = []
     private var last: CGPoint?
     private var quietUntil: TimeInterval = 0
 
@@ -110,17 +115,28 @@ public struct HandSigns {
 
     private mutating func pass(_ p: CGPoint, pet: CGRect, at now: TimeInterval) -> Trick? {
         guard pet.insetBy(dx: -pet.width * 1.3, dy: -pet.height * 1.1).contains(p) else {
-            been = []
+            (been, jumped) = ([], [])
             return nil
         }
-        guard let zone = Self.zone(of: p, around: pet), zone != been.last?.zone else { return nil }
-        been.append((zone, now))
-        been.removeAll { now - $0.at > Self.within }
-        guard let trick = Self.signs.first(where: { been.map(\.zone).suffix($0.0.count) == $0.0[...] }) else { return nil }
-        if trick.1 == .flip, now - been[been.count - 4].at > Self.quick { return nil }
-        been = []
+        guard let zone = Self.zone(of: p, around: pet) else { return nil }
+        var trick: Trick?
+        if Self.enter(zone, &been, at: now, within: Self.within) {
+            trick = Self.signs.first { been.map(\.zone).suffix($0.0.count) == $0.0[...] }?.1
+        }
+        if zone != .above || p.y >= pet.midY + pet.height * Self.overhead, Self.enter(zone, &jumped, at: now, within: Self.quick),
+           jumped.map(\.zone).suffix(4) == Self.upTwice[...] { trick = .flip }
+        guard let trick else { return nil }
+        (been, jumped) = ([], [])
         quietUntil = now + Self.again
-        return trick.1
+        return trick
+    }
+
+    /// True when that's somewhere else than before.
+    private static func enter(_ zone: Zone, _ path: inout Path, at now: TimeInterval, within: TimeInterval) -> Bool {
+        guard zone != path.last?.zone else { return false }
+        path.append((zone, now))
+        path.removeAll { now - $0.at > within }
+        return true
     }
 
     /// Nil in between, at the corners.

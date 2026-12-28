@@ -62,6 +62,10 @@ final class PetController {
     var lastClick: CFTimeInterval = 0
     /// When the trick it's doing first showed.
     var trickSince: CFTimeInterval?
+    /// One you picked in the menu, as soon as it can and as long as you'd wait for it.
+    var wished: (trick: Trick, until: CFTimeInterval)?
+    /// When it last said it's too young for one.
+    var tooYoungAt: CFTimeInterval = -100
     /// With the other pet (see `Duo`): how it stands there, what comes next, and whether that's the other one's TV.
     var stagePose: AnimState?
     var nextPose: AnimState?
@@ -110,11 +114,11 @@ final class PetController {
         world.setScreens(frames, fullFrames: NSScreen.screens.map(\.frame))
         displayScales = Self.physicalScales()
         let vf = HomeTracker.cornerScreenIndex(frames).map { frames[$0] } ?? .zero
-        var place = HomeConfig()
-        // The second one lives next door.
-        if !household.pets.isEmpty { place.insetFromRight += 260 }
-        home = HomeTracker(clock: SystemClock(), config: place)
-        let initial = CGPoint(x: vf.maxX - place.insetFromRight, y: vf.maxY - 100)
+        home = HomeTracker(clock: SystemClock())
+        // It drops in above its home. The household moves it up to the corner if that's free.
+        home.isNextDoor = !household.pets.isEmpty
+        let inset = home.config.insetFromRight + (home.isNextDoor ? home.config.nextDoor : 0)
+        let initial = CGPoint(x: vf.maxX - inset, y: vf.maxY - 100)
         var motion = BodyConfig()
         motion.walkEase = 12             // eases into a walk and glides to a stop instead of snapping
         motion.turnEase = 7
@@ -130,6 +134,12 @@ final class PetController {
         home.setScreens(world.screens, mainIndex: HomeTracker.cornerScreenIndex(world.screens) ?? 0,
                         bodyBounds: world.bodyBounds)
         executor.home = home.spot
+    }
+
+    func live(nextDoor: Bool) {
+        guard home.isNextDoor != nextDoor else { return }
+        home.isNextDoor = nextDoor
+        updateHome()
     }
 
     var hitRect: CGRect {
@@ -297,6 +307,7 @@ final class PetController {
         for event in mind.update(dt: dt, senses(at: now)) { perform(event) }
         updateHover(dt: dt, cursor: cursor)
         watchHand(cursor, now: now)
+        tryTrick(now: now)
         updateVisit(now: now)
         stepBall(dt: dt)
         if playback.holdsGroundedMotion(in: body.mode) {

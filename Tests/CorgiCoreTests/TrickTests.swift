@@ -59,6 +59,18 @@ final class TrickTests: XCTestCase {
         XCTAssertEqual(read(twice, speed: 150), [])
     }
 
+    /// Up and down over its face, or to and fro over the top of its head: that's stroking it.
+    func testStrokingItIsNoSign() {
+        var rng = SeededRandom(seed: 9), signs = 0
+        for _ in 0..<400 {
+            let x = CGFloat.random(in: 1025...1075, using: &rng), low = CGFloat.random(in: 25...60, using: &rng)
+            let high = CGFloat.random(in: 80...100, using: &rng), speed = CGFloat.random(in: 200...1200, using: &rng)
+            signs += read((0..<12).map { (x + .random(in: -4...4, using: &rng), $0 % 2 == 0 ? low : high) }, speed: speed).count
+            signs += read((0..<12).map { ($0 % 2 == 0 ? 1020 : 1080, high + .random(in: -12...6, using: &rng)) }, speed: speed).count
+        }
+        XCTAssertEqual(signs, 0)
+    }
+
     func testOrdinaryMousingAroundMeansNothing() {
         // To the scroll bar behind it and back, at any height, up out of the Dock, and rubbing it.
         for y in stride(from: CGFloat(-20), through: 260, by: 20) {
@@ -118,6 +130,14 @@ final class TrickTests: XCTestCase {
         XCTAssertEqual(m.needs.tries(of: .flip), 0)
         XCTAssertNil(m.attempt)
         XCTAssertNotNil(ask(mind(xp: 360), .flip, luck: 0))
+    }
+
+    func testPickedInTheMenuItDoesItInACallAsWell() {
+        let m = mind(xp: 100)
+        var senses = PetMind.Senses()
+        senses.inCall = true
+        XCTAssertEqual(m.asked(for: .paw, senses, luck: 0), .busy)
+        XCTAssertEqual(m.asked(for: .paw, senses, plainly: true, luck: 0), .tries(.begin(.trick)))
     }
 
     func testItGoesBackToItsBookAfterwards() {
