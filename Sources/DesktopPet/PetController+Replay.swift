@@ -10,6 +10,7 @@ extension PetController {
     /// twice, "tickle" tickles it, "focus" is the end of a focus session, "talk" is you dictating for eight seconds, "music" and "newyear" speak for
     /// themselves, anything else is a care visit.
     func replay(_ what: String) {
+        pretendHereUntil = CACurrentMediaTime() + 40
         switch what {
         case "peek": replayPeek()
         case "cross": replayCross()
@@ -89,7 +90,14 @@ extension PetController {
         guard peek == nil, body.mode == .grounded else { return }
         playBall()
         after(1) { $0.replayThrow() }
-        after(8) { $0.replayThrow() }
+        replayThrowAgain(tries: 40)
+    }
+
+    /// As soon as it's back with the ball.
+    private func replayThrowAgain(tries: Int) {
+        after(0.5) {
+            if $0.ball?.state == .offered { $0.replayThrow() } else if tries > 0 { $0.replayThrowAgain(tries: tries - 1) }
+        }
     }
 
     private func replayThrow() {

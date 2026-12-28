@@ -178,6 +178,7 @@ extension PetController {
 
     /// You change the channel. Now and then it has something to say about that.
     func zap() {
+        guard backend.tv != nil else { return }
         mind.gotAttention()
         backend.zap()
         brain.extend(to: 30)

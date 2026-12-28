@@ -62,6 +62,8 @@ final class PetController {
     /// Your hand, while you have the pet or the ball in it.
     var hand = HandSpeed()
     var tickle = Tickle()
+    /// Debug: until then a replay plays as if you were at the Mac, so it doesn't doze off halfway.
+    var pretendHereUntil: CFTimeInterval = 0
     let debug = DebugOverlay()
     private var paused = false
     private var screenLocked = false
@@ -460,7 +462,7 @@ final class PetController {
 
     private func senses(at now: CFTimeInterval) -> PetMind.Senses {
         var s = PetMind.Senses()
-        s.idleSeconds = lookout.latest.idleSeconds
+        s.idleSeconds = now < pretendHereUntil ? 0 : lookout.latest.idleSeconds
         s.fullScreen = fullScreen
         s.inCall = ears.inCall
         s.talking = ears.isTalking
