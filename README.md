@@ -38,7 +38,10 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
 - **Home:** the bottom-right corner of your desktop. It hangs out there reading, listening to music, watching TV and playing with its ball. When you play ball it stays where it caught it and kicks it around there; it wanders home later.
 - **Idle:** leave the Mac alone for 90 seconds, or watch something full screen, and it falls asleep.
 - **Hello:** come back to the Mac and it's pleased to see you: a wag after a short break, a wave and a few words after an hour, "Good morning" on a new day. It lets you settle in for ten minutes before it asks for anything. It also counts the days: a week together, a month, every hundred days and every year. New levels get a little cheer.
-- **Calls:** while an app is using your microphone it stays put, asks for nothing and makes no sound. It only checks whether a microphone is on; it never listens, and macOS doesn't ask for permission.
+- **When you talk:** dictate something and it looks up, pricks an ear until you're done, and nods. A microphone that stays on longer than about 45 seconds is a call: then it stays put, asks for nothing and makes no sound. It only checks whether a microphone is on. It never hears what you say, and macOS doesn't ask for permission.
+- **Your music:** play something in Music, Spotify, TIDAL or Deezer and it puts its headphones on too. It takes them off when the music stops. It knows that one of them is playing, not what.
+- **Focus timer:** pick 15, 25 or 50 minutes in the menu. It sits down with its book and asks for nothing, and the minutes left show next to the menu bar icon. When the time is up it comes over to say so. In a call it waits until you've hung up.
+- **New Year:** on January 1 it wishes you a happy new year, with fireworks. If you're up at midnight, that's when.
 - **Needs:** they drop slowly. While it rests (asleep, put away, the screen locked or the app closed) they drop at a quarter of the speed and stop at 40, so it's peckish after a weekend, not miserable.
 - **Little things to say:** speech and thought bubbles in each pet's own voice, like "Snack break?" when hungry or "My wool is fuzzy…" when the sheep wants a bath. It also says hi, thanks you after you help, and sometimes just keeps you company. The lines live in `Assets/Bubbles/messages.json` if you want to change them.
 - **Daily routine:** what it does follows what just happened. Running around makes it thirsty and hungry, so after a chase it sits to catch its breath and then asks for water. While you're playing with it, it's lively and stays close. When you're busy it heads home and settles down with TV, a book or some music for minutes at a time, and after about 15 quiet minutes it comes over to ask you to play. It yawns before it sleeps and when it wakes up.
@@ -53,6 +56,7 @@ To start it automatically, turn on **Launch at Login** in the menu. This only wo
 Click the menu bar icon (its face, with its eyes closed while it sleeps) or right-click the pet:
 
 - **Feed, Water, Play Ball, Chase Me, Bath, Nap**
+- **Focus Timer:** 15, 25 or 50 minutes, and **Stop** while it runs
 - **Stats:** need levels and how long you've been together
 - **Rename:** give the current pet a name
 - **Character:** switch between the corgi and the sheep. Each pet has its own name and stats.
@@ -94,7 +98,9 @@ A state can have a `life`, which keeps it from being one loop over and over. Its
 }
 ```
 
-`rest` is how many seconds it stays still between breaths (leave it out for something with a beat, like nodding to music), `pace` how much slower or quicker a breath can be, `swell` how much taller it gets breathing in (0.03 for deep sleep), and `every` how many seconds pass between two of the same act. An act with `toward` (`left`, `right` or `up`, for a pet facing right) is also how it looks at your cursor when that comes by. A pose held for four frames or more inside an act lasts a little longer or shorter each time.
+`rest` is how many seconds it stays still between breaths (leave it out for something with a beat, like nodding to music), `pace` how much slower or quicker a breath can be, `swell` how much taller it gets breathing in (0.03 for deep sleep), and `every` how many seconds pass between two of the same act. Leave `every` out for an act it never does by itself. An act with `toward` (`left`, `right` or `up`, for a pet facing right) is also how it looks at your cursor when that comes by. A pose held for four frames or more inside an act lasts a little longer or shorter each time.
+
+An act named `listen` is what it does while you talk. `"hold": [19, 73]` marks the frames that go round for as long as that lasts; the frames before are how it looks up, the ones after how it goes back. A pack without one carries on with what it's doing.
 
 `turns` has the first half of turning round for a state, from its first frame to a front view; the app plays it back mirrored for the second half. Without one the picture flips over like a card. A state seen from the front can set `"front": true`, since it has nothing to turn, or `"keepsSide": true` when something stands beside it that can't swap sides, like the water bowl it asks with. A bridge with `"timed": true` plays exactly as drawn; the others are eased in and out.
 
@@ -123,7 +129,7 @@ With Xcode installed, `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer 
 Debugging aids:
 
 - **Debug Overlay:** open the menu with Option held to get it.
-- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), or `ending`, `ended` and `back` (the visits about a sign-in). Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
+- **Recorder:** `kill -USR1 $(pgrep -x DesktopPet)` saves what the pet draws for the next 12 seconds, one PNG per tick with timings, in `~/Library/Logs/DesktopPet/recording`. `kill -USR2` replays a moment worth recording: the pet coming over to ask for food and being fed, or what the word in `~/Library/Logs/DesktopPet/replay` names: `peek` (put down at an outer screen edge), `cross` (walking to the next display), `ending`, `ended` and `back` (the visits about a sign-in), `focus` (the timer is up), `talk` (you dictate for eight seconds), `music` (yours is on for 25) or `newyear`. Each line of `frames.tsv` ends with the box the pet is drawn in (screen points), its draw scale, and each display's redraw rate and copy of the pet.
 - **Logs:** `~/Library/Logs/DesktopPet/transitions.log` has every animation change, late ticks (with what the system took long to answer, when that was it) and update checks.
 - **Update from a terminal:** `open -g /Applications/DesktopPet.app --args --update-now` checks GitHub straight away and installs what it finds. `scripts/update.sh APP FOLDER` is the update itself. It works in `~/Library/Caches/DesktopPet/Source` and writes to `~/Library/Logs/DesktopPet/update.log`.
 - **Icons:** `scripts/soft_icons.py` redraws the hearts, drops, Zzz and need icons (needs Pillow).
