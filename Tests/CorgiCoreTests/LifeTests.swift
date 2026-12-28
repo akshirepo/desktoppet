@@ -18,7 +18,7 @@ final class LifeTests: XCTestCase {
             switch beat {
             case .round: length = life.round(of: breath).duration
             case .rest(let s): length = s
-            case .act: length = 0.5
+            case .act, .listen: length = 0.5
             }
             beats.append((t, beat))
             life.advance(length)
@@ -101,6 +101,60 @@ final class LifeTests: XCTestCase {
         // A sleeper only says where its Zzz come from; a gap that makes no sense sends up nothing.
         XCTAssertNil(PuffSpec(from: [[10, 20]]).wait(using: &rng))
         XCTAssertNil(PuffSpec(from: [[10, 20]], pictures: ["note.png"], every: [3, 1]).wait(using: &rng))
+    }
+
+    // MARK: Listening
+
+    private var attentive: Life {
+        var spec = spec
+        spec.acts?["listen"] = ActSpec(folder: "listen", hold: [5, 14])
+        return Life(spec, rng: SeededRandom(seed: 6))
+    }
+
+    func testItListensForAsLongAsYouTalkAndThenNods() {
+        let life = attentive
+        XCTAssertEqual(life.next(), .round)
+        XCTAssertFalse(life.isWanted)
+        life.isListening = true
+        XCTAssertTrue(life.isWanted)
+        XCTAssertEqual(life.upcoming, "listen")
+        XCTAssertEqual(life.next(), .listen(.start))
+        XCTAssertFalse(life.isWanted)
+        for _ in 0..<8 { XCTAssertEqual(life.next(), .listen(.held)) }
+        XCTAssertFalse(life.hasHeard)
+        life.isListening = false
+        XCTAssertTrue(life.hasHeard)
+        XCTAssertEqual(life.next(), .listen(.end))
+        guard case .rest = life.next() else { return XCTFail("no pause after it") }
+        XCTAssertEqual(life.next(), .round)
+    }
+
+    func testItNeverListensToNothing() {
+        let beats = play(attentive, for: 3600)
+        XCTAssertFalse(beats.contains { if case .listen = $0.beat { return true } else { return $0.beat == .act("listen") } })
+    }
+
+    func testItWaitsUntilListeningIsLoadedAndAPoseWithoutItCarriesOn() {
+        let life = attentive
+        life.isListening = true
+        XCTAssertNotEqual(life.next { _ in false }, .listen(.start))
+        XCTAssertEqual(life.next(), .listen(.start))
+        let deaf = Life(spec)
+        deaf.isListening = true
+        XCTAssertFalse(deaf.isWanted)
+        XCTAssertEqual(deaf.next(), .round)
+    }
+
+    func testThePartsOfAnActThatIsHeld() {
+        let act = ActSpec(folder: "listen", hold: [5, 14])
+        XCTAssertEqual(act.frames(of: .start, count: 20), 0..<4)
+        XCTAssertEqual(act.frames(of: .held, count: 20), 4..<14)
+        XCTAssertEqual(act.frames(of: .end, count: 20), 14..<20)
+        XCTAssertNil(act.frames(of: .held, count: 14))                 // no way out
+        XCTAssertNil(ActSpec(folder: "listen").frames(of: .held, count: 20))
+        let reel = Reel(pictures: Array(0..<20), frameTime: 0.1)
+        XCTAssertEqual(reel.part(4..<14).pictures, Array(4..<14))
+        XCTAssertEqual(reel.part(10..<40), reel)
     }
 
     func testAPoseWithNothingToDoJustRepeats() {

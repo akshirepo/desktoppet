@@ -22,6 +22,12 @@ public struct Reel: Equatable {
         Reel(pictures: [picture], times: [seconds])
     }
 
+    /// Some of its frames, or all of it when they aren't there.
+    public func part(_ frames: Range<Int>) -> Reel {
+        guard frames.lowerBound >= 0, frames.upperBound <= pictures.count, !frames.isEmpty else { return self }
+        return Reel(pictures: Array(pictures[frames]), times: Array(times[frames]))
+    }
+
     /// The whole of it slower (above 1) or quicker.
     public func paced(_ factor: Double) -> Reel {
         Reel(pictures: pictures, times: times.map { $0 * factor })

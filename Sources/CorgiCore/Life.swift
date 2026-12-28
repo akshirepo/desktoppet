@@ -49,18 +49,35 @@ public struct LifeSpec: Codable, Equatable {
 public struct ActSpec: Codable, Equatable {
     public var folder: String
     public var fps: Double
-    /// About how many seconds pass between two of them: [least, most].
-    public var every: [Double]
+    /// About how many seconds pass between two of them: [least, most]. None for one it only does when there's reason to.
+    public var every: [Double]?
     /// Set for a look: it also does this when you come by on that side.
     public var toward: Toward?
+    /// For an act that lasts as long as its reason does, like `listen`: the frames it stays in meanwhile, [first, last],
+    /// counted from 1. Before them it gets into it and after them out of it.
+    public var hold: [Int]?
     public var crop: [Double]?
 
-    public init(folder: String, fps: Double = 24, every: [Double], toward: Toward? = nil, crop: [Double]? = nil) {
+    public init(folder: String, fps: Double = 24, every: [Double]? = nil, toward: Toward? = nil, hold: [Int]? = nil,
+                crop: [Double]? = nil) {
         self.folder = folder
         self.fps = fps
         self.every = every
         self.toward = toward
+        self.hold = hold
         self.crop = crop
+    }
+
+    public enum Part: Equatable { case start, held, end }
+
+    /// Which of its `count` frames a part is. Nil without a `hold` that fits.
+    public func frames(of part: Part, count: Int) -> Range<Int>? {
+        guard let hold, hold.count == 2, hold[0] > 1, hold[0] <= hold[1], hold[1] < count else { return nil }
+        switch part {
+        case .start: return 0..<hold[0] - 1
+        case .held: return hold[0] - 1..<hold[1]
+        case .end: return hold[1]..<count
+        }
     }
 }
 
@@ -93,7 +110,11 @@ public final class Life {
         case round
         case rest(TimeInterval)
         case act(String)
+        case listen(ActSpec.Part)
     }
+
+    /// The act for while you're talking: it looks up with an ear pricked, and nods when you're done.
+    public static let listen = "listen"
 
     /// An act this close is loaded, so it's ready by its turn.
     static let loadAhead: TimeInterval = 4
@@ -108,6 +129,8 @@ public final class Life {
     private var untilLook: TimeInterval = 0
     /// The look it's about to give you because you came by.
     public private(set) var noticed: String?
+    /// You're saying something.
+    public var isListening = false
 
     public init(_ spec: LifeSpec, rng: any RandomNumberGenerator = SystemRandomNumberGenerator()) {
         self.spec = spec
@@ -119,7 +142,7 @@ public final class Life {
     public func settle() {
         last = .rest(0)
         noticed = nil
-        for (name, act) in (spec.acts ?? [:]).sorted(by: { $0.key < $1.key }) {
+        for (name, act) in (spec.acts ?? [:]).sorted(by: { $0.key < $1.key }) where act.hold == nil {
             let every = LifeSpec.range(act.every) ?? 10...20
             due[name] = random(every.lowerBound * 0.4...every.upperBound)
         }
@@ -138,9 +161,21 @@ public final class Life {
         noticed = name
     }
 
+    /// This pose has a way to listen.
+    public var canListen: Bool { spec.acts?[Self.listen]?.hold != nil }
+
+    /// It's about to look up from what it's doing, so it doesn't linger over that.
+    public var isWanted: Bool {
+        if case .listen = last { return false }
+        return isListening && canListen
+    }
+
+    /// You're done, and it's still all ears.
+    public var hasHeard: Bool { last == .listen(.held) && !isListening }
+
     /// The act to have loaded by now.
     public var upcoming: String? {
-        noticed ?? due.filter { $0.value < Self.loadAhead }.min { ($0.value, $0.key) < ($1.value, $1.key) }?.key
+        isWanted ? Self.listen : noticed ?? due.filter { $0.value < Self.loadAhead }.min { ($0.value, $0.key) < ($1.value, $1.key) }?.key
     }
 
     /// What comes after the beat that just ended. An act that isn't loaded yet waits for the next chance.
@@ -155,15 +190,20 @@ public final class Life {
     }
 
     private func following(_ isReady: (String) -> Bool) -> Beat {
+        if case .listen(let part) = last, part != .end { return .listen(isListening ? .held : .end) }
+        if isWanted, isReady(Self.listen) { return .listen(.start) }
         let rest = LifeSpec.range(spec.rest).flatMap { $0.upperBound > 0 ? $0 : nil }
         switch last {
-        case .round where rest != nil, .act where rest != nil:
+        case .round where rest != nil, .act where rest != nil, .listen where rest != nil:
             // A breath out is followed by nothing for a moment.
             if noticed.map(isReady) != true { return .rest(random(rest!)) }
         default:
             break
         }
-        if case .act = last { return .round }
+        switch last {
+        case .act, .listen: return .round
+        case .round, .rest: break
+        }
         if let name = noticed, isReady(name) { return .act(name) }
         // Of those waiting, the one that has waited longest.
         let ready = due.filter { $0.value <= 0 && isReady($0.key) }

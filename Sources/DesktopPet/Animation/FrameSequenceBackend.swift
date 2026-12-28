@@ -57,6 +57,8 @@ final class FrameSequenceBackend: AnimationBackend {
     /// 0 facing right, pi facing left; in between it's mid-turn.
     private var turnAngle: CGFloat = 0
     private static let cardTurnSeconds: CGFloat = 0.18
+    /// How much faster it gets to the end of a breath or a page when you start talking.
+    private static let hurried = 2.5
 
     /// What's on the sprite now, so it's only touched when that changes.
     private var shown: (clip: Clip, picture: Int)?
@@ -250,6 +252,12 @@ final class FrameSequenceBackend: AnimationBackend {
             guard let act = acts[pose]?[name] else { return .init(clip, reel) }
             load(act)
             return .init(act, life.act(act.reel))
+        case .listen(let part):
+            guard let act = acts[pose]?[Life.listen] else { return .init(clip, reel) }
+            load(act)
+            let whole = act.reel
+            let frames = life.spec.acts?[Life.listen]?.frames(of: part, count: whole.pictures.count)
+            return .init(act, life.act(frames.map(whole.part) ?? whole))
         }
     }
 
@@ -285,8 +293,15 @@ final class FrameSequenceBackend: AnimationBackend {
 
     func notice(_ toward: Toward) { pose.flatMap { lives[$0] }?.notice(toward) }
 
+    func listen(_ on: Bool) {
+        for life in lives.values { life.isListening = on }
+        // Holding on to a window it has its hooves full, so it just looks.
+        if on, let life = pose.flatMap({ lives[$0] }), !life.canListen { life.notice(.up) }
+    }
+
     func advance(dt: TimeInterval, body: Body) {
         motion.step(dt: dt, body: body, grip: size.height * 0.8)
+        var hurry = 1.0
         if let pose, let life = lives[pose] {
             life.advance(dt)
             if let name = life.upcoming, let act = acts[pose]?[name], act.folder.textures == nil {
@@ -297,10 +312,15 @@ final class FrameSequenceBackend: AnimationBackend {
             if let name = life.noticed, player.take?.reel.pictures.count == 1, acts[pose]?[name]?.folder.textures != nil {
                 player.skip()
             }
+            // Nor does it stay with its ear up once you've stopped.
+            if life.hasHeard, let take = player.take, player.picture == take.reel.pictures.first { player.skip() }
+            if life.isWanted, acts[pose]?[Life.listen]?.folder.textures != nil {
+                if player.take?.reel.pictures.count == 1 { player.skip() } else { hurry = Self.hurried }
+            }
         }
         puff(dt)
         lapTime += dt
-        player.speed = pace
+        player.speed = pace * hurry
         player.advance(dt)
         breathe(dt)
         show()

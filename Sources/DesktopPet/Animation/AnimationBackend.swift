@@ -29,6 +29,8 @@ protocol AnimationBackend: AnimationPlaybackBackend {
     func advance(dt: TimeInterval, body: Body)
     /// The cursor came by on that side.
     func notice(_ toward: Toward)
+    /// You're talking: it looks up and listens until you're done, if its pose has a way to.
+    func listen(_ on: Bool)
     func setFacing(right: Bool, animated: Bool, dt: TimeInterval)
     /// How far below its feet the floor it casts a shadow on is. Nil for none.
     func setShadow(drop: CGFloat?)

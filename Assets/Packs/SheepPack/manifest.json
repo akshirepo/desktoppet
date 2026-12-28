@@ -77,6 +77,20 @@
               246
             ]
           },
+          "listen": {
+            "folder": "acts/idle/listen",
+            "fps": 24,
+            "hold": [
+              19,
+              73
+            ],
+            "crop": [
+              100,
+              44,
+              210,
+              254
+            ]
+          },
           "lookLeft": {
             "folder": "acts/idle/lookLeft",
             "fps": 24,
@@ -262,6 +276,20 @@
               52,
               208,
               246
+            ]
+          },
+          "listen": {
+            "folder": "acts/sit/listen",
+            "fps": 24,
+            "hold": [
+              23,
+              77
+            ],
+            "crop": [
+              106,
+              44,
+              210,
+              254
             ]
           },
           "look": {
@@ -922,6 +950,20 @@
               252
             ]
           },
+          "listen": {
+            "folder": "acts/read/listen",
+            "fps": 24,
+            "hold": [
+              21,
+              75
+            ],
+            "crop": [
+              86,
+              38,
+              234,
+              260
+            ]
+          },
           "look": {
             "folder": "acts/read/look",
             "fps": 24,
@@ -1047,6 +1089,20 @@
               68,
               220,
               230
+            ]
+          },
+          "listen": {
+            "folder": "acts/music/listen",
+            "fps": 24,
+            "hold": [
+              13,
+              52
+            ],
+            "crop": [
+              86,
+              66,
+              216,
+              232
             ]
           },
           "look": {
@@ -1176,6 +1232,20 @@
               38,
               408,
               260
+            ]
+          },
+          "listen": {
+            "folder": "acts/watch/listen",
+            "fps": 24,
+            "hold": [
+              17,
+              71
+            ],
+            "crop": [
+              4,
+              36,
+              408,
+              262
             ]
           },
           "look": {
