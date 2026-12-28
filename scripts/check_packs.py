@@ -11,6 +11,7 @@ import functools
 import hashlib
 import json
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -74,75 +75,93 @@ def ends(name, states):
     return [HUBS.get(s, s) for s in name.split(">")]
 
 
-def check(pack):
+def look(pack, name, spec):
+    """What's wrong with one folder on its own."""
+    paths = frames(pack, spec)
+    if not paths:
+        return [f"{name}: no frames in {spec['folder']}"]
+    sizes = {Image.open(p).size for p in paths}
+    if len(sizes) > 1:
+        return [f"{name}: frames of different sizes {sorted(sizes)}"]
+    problems = []
+    w, h = sizes.pop()
+    x, y, cw, ch = spec.get("crop", [0, 0, w, h])
+    unique = {hashlib.md5(p.read_bytes()).hexdigest(): p for p in paths}
+    ink = np.zeros((h, w), bool)
+    for p in unique.values():
+        ink |= pixels(p)[..., 3] > 0
+    ys, xs = np.nonzero(ink)
+    if len(xs) and (xs.min() < x or ys.min() < y or xs.max() >= x + cw or ys.max() >= y + ch):
+        problems.append(f"{name}: art at x {xs.min()}-{xs.max()}, y {ys.min()}-{ys.max()} is cut off by crop {[x, y, cw, ch]}")
+    mb = len(unique) * cw * ch * 4 / 1e6
+    if mb > MEMORY_LIMIT_MB:
+        problems.append(f"{name}: {mb:.1f} MB in memory ({len(unique)} different frames)")
+    blurred = [int(p.stem) for p in unique.values() if speckle(p) > SPECKLE]
+    if blurred and not spec.get("reversed"):
+        problems.append(f"{name}: one picture dissolves into another in frame {', '.join(map(str, blurred))}")
+    return problems
+
+
+def look_act(pack, name, act, pose, both_ends):
+    """An act or a turn against the pose it's from."""
+    paths = frames(pack, act)
+    if not paths or not pose:
+        return []
+    rest = frames(pack, pose)[0]
+    return [f"{name}: doesn't {when} on the first frame of its pose"
+            for frame, when in ((paths[0], "start"), (paths[-1], "end"))
+            if (when == "start" or both_ends) and difference(frame, rest) > 0]
+
+
+def look_bridge(pack, name, spec, states):
+    """A transition against the poses it joins."""
+    paths = frames(pack, spec)
+    if not paths:
+        return []
+    problems = []
+    biggest = max((difference(a, b) for a, b in zip(paths, paths[1:])), default=0)
+    for state, frame, when in zip(ends(name, states), (paths[0], paths[-1]), ("starts", "ends")):
+        if state not in states:
+            continue
+        gap = difference(frame, frames(pack, states[state])[0])
+        if gap > SEAM * biggest:
+            problems.append(f"{name}: {when} with a jump, {gap:.0%} of the first {state} frame changes "
+                            f"(at most {biggest:.0%} between its own frames)")
+    return problems
+
+
+def check(pack, workers):
+    """Hands every folder to the workers. The answer is ready when `result()` of each is."""
     manifest = json.loads((pack / "manifest.json").read_text())
     states, bridges = manifest["states"], manifest.get("bridges", {})
     acts = {f"{state} {name}": act for state, spec in states.items()
             for name, act in spec.get("life", {}).get("acts", {}).items()}
     turns = {f"turn {name}": spec for name, spec in manifest.get("turns", {}).items()}
-    problems = []
-    for name, spec in {**states, **bridges, **acts, **turns}.items():
-        paths = frames(pack, spec)
-        if not paths:
-            problems.append(f"{name}: no frames in {spec['folder']}")
-            continue
-        sizes = {Image.open(p).size for p in paths}
-        if len(sizes) > 1:
-            problems.append(f"{name}: frames of different sizes {sorted(sizes)}")
-            continue
-        w, h = sizes.pop()
-        x, y, cw, ch = spec.get("crop", [0, 0, w, h])
-        unique = {hashlib.md5(p.read_bytes()).hexdigest(): p for p in paths}
-        ink = np.zeros((h, w), bool)
-        for p in unique.values():
-            ink |= pixels(p)[..., 3] > 0
-        ys, xs = np.nonzero(ink)
-        if len(xs) and (xs.min() < x or ys.min() < y or xs.max() >= x + cw or ys.max() >= y + ch):
-            problems.append(f"{name}: art at x {xs.min()}-{xs.max()}, y {ys.min()}-{ys.max()} is cut off by crop {[x, y, cw, ch]}")
-        mb = len(unique) * cw * ch * 4 / 1e6
-        if mb > MEMORY_LIMIT_MB:
-            problems.append(f"{name}: {mb:.1f} MB in memory ({len(unique)} different frames)")
-        blurred = [int(p.stem) for p in unique.values() if speckle(p) > SPECKLE]
-        if blurred and not spec.get("reversed"):
-            problems.append(f"{name}: one picture dissolves into another in frame {', '.join(map(str, blurred))}")
+    jobs = [workers.submit(look, pack, name, spec) for name, spec in {**states, **bridges, **acts, **turns}.items()]
     for name, act in {**acts, **turns}.items():
-        paths = frames(pack, act)
-        pose = states.get(name.split()[1] if name.startswith("turn ") else name.split()[0])
-        if not paths or not pose:
-            continue
-        rest = frames(pack, pose)[0]
-        for frame, when in ((paths[0], "start"), (paths[-1], "end")):
-            if (when == "start" or name in acts) and difference(frame, rest) > 0:
-                problems.append(f"{name}: doesn't {when} on the first frame of its pose")
+        pose = states.get(name.split()[1] if name in turns else name.split()[0])
+        jobs.append(workers.submit(look_act, pack, name, act, pose, name in acts))
+    drawn_forward = {spec["folder"] for spec in bridges.values() if not spec.get("reversed")}
+    jobs += [workers.submit(look_bridge, pack, name, spec, states) for name, spec in bridges.items()
+             if not (spec.get("reversed") and spec["folder"] in drawn_forward)]
+    missing = []
     if "ball" in manifest and not (pack / manifest["ball"]["picture"]).is_file():
-        problems.append("ball: no picture")
+        missing.append("ball: no picture")
     for name, spec in states.items():
-        problems += [f"{name}: no picture {p}" for p in spec.get("puffs", {}).get("pictures", []) if not (pack / p).is_file()]
-    seen = {pack / spec["folder"] for spec in bridges.values() if not spec.get("reversed")}
-    for name, spec in bridges.items():
-        paths = frames(pack, spec)
-        if not paths:
-            continue
-        steps = [difference(a, b) for a, b in zip(paths, paths[1:])]
-        for state, frame, when in zip(ends(name, states), (paths[0], paths[-1]), ("starts", "ends")):
-            if state not in states or spec.get("reversed") and (pack / spec["folder"]) in seen:
-                continue
-            gap = difference(frame, frames(pack, states[state])[0])
-            if gap > SEAM * max(steps, default=0):
-                problems.append(f"{name}: {when} with a jump, {gap:.0%} of the first {state} frame changes "
-                                f"(at most {max(steps, default=0):.0%} between its own frames)")
-    return problems
+        missing += [f"{name}: no picture {p}" for p in spec.get("puffs", {}).get("pictures", []) if not (pack / p).is_file()]
+    return jobs, missing
 
 
 def main():
     packs = [Path(p) for p in sys.argv[1:]] or sorted((Path(__file__).parent.parent / "Assets/Packs").glob("*Pack"))
     bad = 0
-    for pack in packs:
-        problems = check(pack)
-        bad += len(problems)
-        print(f"{pack.name}: " + ("fine" if not problems else f"{len(problems)} to look at"))
-        for p in problems:
-            print("  " + p)
+    with ProcessPoolExecutor() as workers:
+        for pack, (jobs, missing) in [(pack, check(pack, workers)) for pack in packs]:
+            problems = [p for job in jobs for p in job.result()] + missing
+            bad += len(problems)
+            print(f"{pack.name}: " + ("fine" if not problems else f"{len(problems)} to look at"))
+            for p in problems:
+                print("  " + p)
     sys.exit(1 if bad else 0)
 
 
