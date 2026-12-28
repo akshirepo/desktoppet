@@ -67,6 +67,9 @@ public struct BrainConfig {
     /// Below this energy it yawns and goes to sleep instead of picking something else.
     public var bedtimeEnergy = 25.0
 
+    /// How often it yawns before going on to something else when the battery is low.
+    public var sleepyYawns = 0.3
+
     public init() {}
 }
 
@@ -86,6 +89,8 @@ public struct BrainContext {
     public var musicOn = false
     /// The focus timer is running: it reads along, and leaves the TV off.
     public var working = false
+    /// The battery is low, and so is the pet: nothing that takes any effort, and rather a nap.
+    public var sleepy = false
 
     public init(needs: NeedsState, lowThreshold: Double, canHop: Bool,
                 atHome: Bool = false, secondsAwayFromHome: TimeInterval = 0, bored: Bool = false,
@@ -165,6 +170,11 @@ public final class Brain {
             w[.read]! *= 3
             w[.watchTV] = 0
         }
+        if ctx.sleepy {
+            for b in [Behavior.zoomies, .chaseCursor, .hopToWindow, .wave, .turnAround, .playBall, .ballChase] { w[b] = 0 }
+            w[.walk]! *= 0.4
+            w[.sleep]! += 5
+        }
         if !ctx.canHop { w[.hopToWindow] = 0 }
         if ctx.hush { for b in w.keys where !Self.quiet.contains(b) { w[b] = 0 } }
         return w
@@ -226,9 +236,10 @@ public final class Brain {
         let n = ctx.needs
         if b.exertion == .hard { return .sit }
         if b == .eat || b == .drink { return .sit }
-        if b == .yawn { return n.energy < 40 ? .sleep : nil }
+        if b == .yawn { return n.energy < 40 || ctx.sleepy ? .sleep : nil }
         if b == .sleep { return .yawn }
         if n.energy < config.bedtimeEnergy && !b.countsAsSleep { return .yawn }
+        if ctx.sleepy, !b.countsAsSleep, random() < config.sleepyYawns { return .yawn }
         if Behavior.hobbies.contains(b), config.calmDurations[b] != nil, !isEngaged(ctx), random() < config.hobbyStickiness {
             return b
         }

@@ -249,7 +249,7 @@ final class PetController {
         if b == .sit && brain.catchingBreath {
             Effects.floatDoodle("sweat-drops", fallback: "💦", on: backend.node, height: backend.size.height * 0.9)
         }
-        executor.speedScale = needs.isLow(.happiness) ? 0.6 : 1
+        executor.speedScale = needs.isLow(.happiness) || mind.drowsiness.isSleepy ? 0.6 : 1
         let wasRoaming = body.mode == .roaming
         executor.begin(b, body: body, world: world, cursor: NSEvent.mouseLocation)
         // Fed, watered, bathed or tucked in while up by the cursor: hearts on the way down.
@@ -379,6 +379,7 @@ final class PetController {
         s.inCall = ears.inCall
         s.talking = ears.isTalking
         s.musicOn = ears.hearing.musicOn
+        s.battery = household.power.battery
         s.mode = body.mode
         s.hiding = peek != nil
         s.inHand = dragging || pressPoint != nil || holdsBall

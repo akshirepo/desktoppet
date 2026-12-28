@@ -9,6 +9,7 @@ final class Household: SceneInputHandler {
     let overlays = OverlayManager()
     let lookout = Lookout()
     let ears = SoundWatch()
+    let power = PowerWatch()
     let debug = DebugOverlay()
     /// The first one leads: it's the one that tells you things that aren't about itself.
     private(set) var pets: [PetController] = []
@@ -36,6 +37,7 @@ final class Household: SceneInputHandler {
     func lead(with pet: PetController) {
         guard let i = pets.firstIndex(where: { $0 === pet }) else { return }
         pets.insert(pets.remove(at: i), at: 0)
+        for pet in pets { pet.mind.isLead = pet === pets[0] }
     }
 
     /// Another one comes out.
@@ -68,6 +70,7 @@ final class Household: SceneInputHandler {
             self?.lookout.desktops { self?.spaceChanged(to: $0) }
         }
         ears.start()
+        power.start()
         setRate(30)
         let distributed = DistributedNotificationCenter.default()
         for (name, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {

@@ -88,8 +88,9 @@ extension PetController {
             state = mind.askingFor == .thirst ? .thirsty : .beg   // asking nicely
         }
         // All the way over, not only once it's there. On its feet it walks over first, though: happy is a pose.
+        // It can't yawn and fly, so that waits until it's there.
         if body.mode == .grounded || body.mode == .roaming, let face = mind.face,
-           face != .happy || body.mode == .roaming || !body.isMoving { state = face }
+           face == .yawn ? executor.isVisiting : face != .happy || body.mode == .roaming || !body.isMoving { state = face }
         // Coming down after floating by the cursor is something it does, not a fall: no flailing. A ball it caught
         // stays in its arms all the way.
         if body.isFloatingDown { state = executor.carryingBall ? .holdBall : ignoredFloat ? .roam : .happy }

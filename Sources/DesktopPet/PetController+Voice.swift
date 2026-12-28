@@ -19,6 +19,11 @@ extension PetController {
         case .moment(let moment): celebrate(moment)
         case .tell(let errand):
             if let line = line(for: errand) { say(line) }
+            if errand == .battery(.back) {
+                sounds.play(.happy)
+                playback.requestReaction(.happy, mode: body.mode)
+                hearts(3)
+            }
         }
     }
 
@@ -62,7 +67,7 @@ extension PetController {
         case .need(let need):
             if first { visitLine = nextLine(askingFor: need) }
             ask(for: need, visitLine)
-        case .signIn, .focusDone:
+        case .signIn, .focusDone, .battery:
             if first {
                 visitLine = speech?.line(for: mood(for: errand), pet: character)
                 if errand.face == .happy { hearts(3) }
@@ -76,6 +81,7 @@ extension PetController {
         case .need(let need): return SpeechLibrary.category(for: need, variant: sadVariant)
         case .signIn(let stage): return SignInReminder.mood(for: stage)
         case .focusDone: return "focusDone"
+        case .battery(let stage): return Drowsiness.mood(for: stage)
         }
     }
 
@@ -88,6 +94,7 @@ extension PetController {
             guard let name = signInName, let expires = mind.signIn.expires else { return nil }
             values = ["name": name, "time": SignInReminder.words(for: expires.timeIntervalSinceNow)]
         case .focusDone(let minutes): values = ["minutes": String(minutes)]
+        case .battery: values = ["percent": String(household.power.battery?.percent ?? 0)]
         }
         return (line ?? speech?.line(for: mood(for: errand), pet: character))?.filled(values)
     }

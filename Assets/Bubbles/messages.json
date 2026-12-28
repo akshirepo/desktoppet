@@ -645,6 +645,61 @@
         "Ooh, what's this one?",
         "Anything with sheep?"
       ]
+    },
+    {
+      "id": "batteryLow",
+      "label": "The battery is low",
+      "icon": "moon-small",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "{percent}% left… so sleepy",
+        "Heavy paws… {percent}% left",
+        "*yawn* Only {percent}% left"
+      ],
+      "sheep": [
+        "{percent}% left… so sleepy",
+        "Heavy wool… {percent}% left",
+        "Only {percent}%… *yawn*"
+      ]
+    },
+    {
+      "id": "batteryLast",
+      "label": "The battery is nearly empty",
+      "icon": "exclamation",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "{percent}%! Plug me in?",
+        "Can't stay awake… {percent}%"
+      ],
+      "sheep": [
+        "{percent}%… plug me in?",
+        "Nearly out of baa… {percent}%"
+      ]
+    },
+    {
+      "id": "batteryBack",
+      "label": "You plug it in",
+      "icon": "sparkles",
+      "bubble": {
+        "corgi": "speech",
+        "sheep": "speech"
+      },
+      "corgi": [
+        "Woof! I'm awake!",
+        "Ooh, that tickles! Thanks!",
+        "Power! Let's play!"
+      ],
+      "sheep": [
+        "Ahh, that's better ♡",
+        "Mmm, fresh power.",
+        "Wide awake again ♡"
+      ]
     }
   ]
 }

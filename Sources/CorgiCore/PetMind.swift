@@ -31,6 +31,8 @@ public final class PetMind {
         public var onItsWay = false
         /// You put it down here a little while ago.
         public var stayPut = false
+        /// Nil on a Mac without one.
+        public var battery: Battery?
 
         public init() {}
 
@@ -57,13 +59,15 @@ public final class PetMind {
         case need(Need)
         case signIn(SignInReminder.Stage)
         case focusDone(minutes: Int)
+        case battery(Drowsiness.Stage)
 
         /// The face it tells you with. Nil is its usual hopeful one.
         public var face: AnimState? {
             switch self {
             case .need: return nil
             case .signIn(let stage): return SignInReminder.face(for: stage)
-            case .focusDone: return .happy
+            case .focusDone, .battery(.back): return .happy
+            case .battery: return .yawn
             }
         }
     }
@@ -86,6 +90,10 @@ public final class PetMind {
         }
     }
     public var signIn = SignInReminder()
+    /// What the battery does to it.
+    public private(set) var drowsiness = Drowsiness()
+    /// With two of them out, one tells you about what isn't its own: your sign-in, the timer, the battery, the new year.
+    public var isLead = true
     /// The focus timer, from when you start it until it has told you that the time is up.
     public private(set) var focus: Focus?
     /// What it came over for, while `brain.current == .askCare`.
@@ -231,12 +239,14 @@ public final class PetMind {
         let now = clock.now
         needs.isAway = s.hiding
         needs.tick()
+        drowsiness.see(s.battery)
         noticeYou(s, now)
         updateVisit(s, now)
         var events = updateRest(dt: dt, s)
         if let hello = newYear(s, now) ?? greeting(s, now) { return events.filter { $0 != .wokeUp } + hello }
         // It gets up first; what to do next can wait until it has.
         if events.contains(.wokeUp) { return events }
+        if let change = power(s, now) { return events + change }
         // While you're talking it's all ears; what to do next can wait for that as well.
         let listens = s.talking && Self.canListen.contains(brain.current)
         if !s.midMove, !listens, let next = brain.update(dt: dt, context(s)) { events.append(.begin(next)) }
@@ -282,6 +292,13 @@ public final class PetMind {
             brain.extend(to: visitSeconds)
             return
         }
+        // Or plugged it in.
+        if errand == .battery(.last), s.battery?.isPluggedIn == true {
+            self.errand = .battery(.back)
+            told(.battery(.last), now)
+            brain.extend(to: visitSeconds)
+            return
+        }
         if s.hush {
             endErrand()
         } else if !s.onItsWay {
@@ -301,6 +318,7 @@ public final class PetMind {
                                hush: s.hush || s.talking || isFocusing)
         ctx.musicOn = s.musicOn
         ctx.working = isFocusing
+        ctx.sleepy = drowsiness.isSleepy
         return ctx
     }
 
@@ -374,7 +392,7 @@ public final class PetMind {
 
     /// The first moment of the year you're there for, midnight if you're up: a wave, a wish and some fireworks.
     private func newYear(_ s: Senses, _ now: Date) -> [Event]? {
-        guard now >= nextLookAtTheDate else { return nil }
+        guard isLead, now >= nextLookAtTheDate else { return nil }
         nextLookAtTheDate = now.addingTimeInterval(1)
         guard s.idleSeconds < 30, isGoodTime(s), !isFocusing, let year = needs.yearToCelebrate(calendar: calendar) else { return nil }
         if s.mode == .grounded, brain.current.countsAsSleep, rest.phase == .awake { wake() }
@@ -424,11 +442,13 @@ public final class PetMind {
 
     /// What it has to tell you, if anything. `loud`: also in a full screen app, or when you've put it away.
     private func news(_ s: Senses, _ now: Date) -> (errand: Errand, loud: Bool)? {
+        guard isLead else { return nil }
         if let focus, focus.isOver(at: now) {
             // You asked for it, so it says so in full screen as well. A call it doesn't talk through.
             if focus.isOldNews(at: now) { self.focus = nil }
             else if !s.inCall, s.idleSeconds < 60 || s.fullScreen { return (.focusDone(minutes: focus.minutes), true) }
         }
+        if drowsiness.due(at: now) == .last, s.idleSeconds < 60 || s.hush { return (.battery(.last), true) }
         guard remindsOfSignIn, s.idleSeconds < 60 || s.hush, let stage = signIn.due(at: now) else { return nil }
         return (.signIn(stage), stage == .last)
     }
@@ -442,7 +462,20 @@ public final class PetMind {
             focus = nil
             // Your break is a good time to look after it, but this first.
             asking.hold(until: now.addingTimeInterval(90))
+        case .battery(let stage): drowsiness.tell(stage, at: now)
         }
+    }
+
+    /// The battery gets low and it yawns and says so, right where it is. You plug it in and it's wide awake again.
+    private func power(_ s: Senses, _ now: Date) -> [Event]? {
+        guard isLead, welcome == nil, !s.midMove, s.idleSeconds < 60, let stage = drowsiness.due(at: now), stage != .last,
+              isGoodTime(s) else { return nil }
+        if stage == .back, brain.current.countsAsSleep, rest.phase == .awake { wake() }
+        // Napping already, it mumbles it in its sleep.
+        guard isAtEase(s) || brain.current.countsAsSleep else { return nil }
+        told(.battery(stage), now)
+        let yawns = stage == .low && s.mode == .grounded && !brain.current.countsAsSleep
+        return (yawns ? [interrupt(.yawn, for: 4)] : []) + [.tell(.battery(stage))]
     }
 
     /// Your sign-in is ending or the focus timer is up: it comes over and says so, waking up for it if it has to. In a
